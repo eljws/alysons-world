@@ -492,6 +492,15 @@ const SFX = {
   snore() { for (let i = 0; i < 3; i++) { tone('sawtooth', 60, 95, 1.2, 0.06, i * 2.4); burst(1.0, 0.12, 300, 'lowpass'); } },
   crickets() { for (let i = 0; i < 16; i++) for (let k = 0; k < 3; k++) tone('sine', 4300, 4500, 0.035, 0.03, i * 0.75 + k * 0.07); },
   sneaky() { const ns = [57, 60, 62, 63, 62, 60, 57, 56, 57, 60, 62, 63, 65, 63, 62, 60]; ns.forEach((n, i) => { const f = 440 * Math.pow(2, (n - 69) / 12); tone('triangle', f, f, 0.14, 0.13, i * 0.3); if (i % 2 === 0) tone('sine', f / 2, f / 2, 0.2, 0.12, i * 0.3); }); },
+  scan() { tone('sine', 300, 1800, 2.5, 0.08); tone('sine', 1800, 300, 2.5, 0.08, 2.5); burst(5, 0.08, 2400); },
+  hum() { tone('sawtooth', 55, 55, 6, 0.05); tone('sine', 110, 112, 6, 0.08); },
+  wind() { burst(9, 0.12, 500, 'lowpass'); burst(9, 0.05, 1600); },
+  beeps() { [0, 0.25, 0.5, 1.4, 1.65].forEach(t0 => tone('square', 1300, 1300, 0.08, 0.06, t0)); },
+  sting() { tone('sawtooth', 110, 104, 3, 0.1); tone('sawtooth', 117, 110, 3, 0.08); tone('sine', 55, 52, 3, 0.25); },
+  rumbleLow() { tone('sine', 40, 32, 4, 0.35); burst(4, 0.25, 160, 'lowpass'); },
+  wormRoar() { tone('sawtooth', 90, 45, 3, 0.3); tone('sawtooth', 135, 70, 3, 0.15); burst(3, 0.35, 400, 'lowpass'); burst(2, 0.2, 2500, 'highpass'); },
+  purr() { for (let i = 0; i < 6; i++) tone('sine', 60, 75, 0.4, 0.22, i * 0.45); },
+  sandRush() { burst(6, 0.2, 900); burst(6, 0.15, 250, 'lowpass'); },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
@@ -537,6 +546,8 @@ const ENDINGS = [
   { id: 'mum', name: 'Mum Stops the Launch' },
   { id: 'singularity', name: 'The Singularity' },
   { id: 'mum2', name: 'Mum Stops the Launch: Part 2' },
+  { id: 'clones', name: 'The Clone Keeper' },
+  { id: 'worm', name: 'The Sandworm' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -989,6 +1000,133 @@ function buildEnding(id) {
       if (text !== text.toUpperCase()) { caption(text, 4.5); speak(text); return; }
       typeCaption(text); speak(text, 0.5); SFX.ping(); SFX.glitch(); glitchT = 0.6;
     };
+  } else if (id === 'clones') {
+    // ---- space: the Keeper, a colossal ring of dark panels around one amber eye ----
+    E.st = st;
+    const K = grp(g, 0, 0, 0); E.K = K;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(140, 10, 16, 80), new THREE.MeshPhongMaterial({ color: 0x24262e, shininess: 60, specular: 0x666677 })); K.add(ring);
+    E.panels = [];
+    for (let i = 0; i < 40; i++) {
+      const a = i / 40 * Math.PI * 2, pnl = new THREE.Group(); pnl.position.set(Math.cos(a) * 160, Math.sin(a) * 160, 0); pnl.rotation.z = a; K.add(pnl);
+      box(pnl, 8, 22, 14, '#2c2f3a', 0, 0, 0);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(8.4, 2, 14.4), new THREE.MeshBasicMaterial({ color: 0xffa040 })); pnl.add(strip);
+      E.panels.push({ pnl, a, spin: V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), out: 40 + Math.random() * 80 });
+    }
+    E.eye = new THREE.Mesh(new THREE.SphereGeometry(34, 32, 24), new THREE.MeshBasicMaterial({ color: 0xffa83a })); K.add(E.eye);
+    E.pupil = new THREE.Mesh(new THREE.SphereGeometry(15, 24, 16), new THREE.MeshBasicMaterial({ color: 0x1a0a00 })); E.pupil.position.z = -26; K.add(E.pupil);
+    E.eyeGlow = glowSprite('rgba(255,190,90,1)', 'rgba(255,120,20,0.4)', 220); K.add(E.eyeGlow);
+    E.beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 26, 1, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    g.add(E.beam);
+    const kl = new THREE.PointLight(0xffa040, 1.5, 900); K.add(kl);
+    // ---- the clone hall: rows of glowing pods, a pilot asleep in each ----
+    const H = grp(g, 5000, 0, 0); E.H = H;
+    const hf = new THREE.Mesh(new THREE.PlaneGeometry(220, 30), lam('#14161c')); hf.rotation.x = -Math.PI / 2; hf.position.x = 60; H.add(hf);
+    box(H, 220, 0.4, 30, '#0c0e14', 60, 7, 0);
+    for (const z of [-15, 15]) box(H, 220, 7, 0.4, '#101218', 60, 3.5, z);
+    for (let x = -10; x < 170; x += 6) box(H, 3, 0.05, 0.4, '#3ad8ff', x, 0.03, 0);
+    H.add(new THREE.AmbientLight(0x60a0c0, 0.5));
+    E.pods = [];
+    for (let i = 0; i < 24; i++) {
+      const x = (i >> 1) * 11, z = i % 2 ? 6 : -6, pod = grp(H, x, 0, z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.6, 20), lam('#3a3d48')); base.position.y = 0.3; pod.add(base);
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 3.4, 24, 1, true), new THREE.MeshLambertMaterial({ color: 0x7ae0ff, emissive: 0x0a3a4a, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })); glass.position.y = 2.3; pod.add(glass);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.4, 20), lam('#3a3d48')); cap.position.y = 4.2; pod.add(cap);
+      const gl = glowSprite('rgba(120,230,255,0.8)', 'rgba(40,160,220,0.25)', 4.5); gl.position.y = 2.3; pod.add(gl);
+      const a = makeAstronaut(); a.group.position.y = 0.6; a.group.rotation.y = z > 0 ? Math.PI : 0; a.head.rotation.x = 0.25; pod.add(a.group);
+      const lt2 = new THREE.PointLight(0x5ad0ff, 0.6, 8); lt2.position.y = 3; pod.add(lt2);
+      E.pods.push(pod);
+    }
+    // ---- the quiet planet: haze, dunes, ruins, a white watch station and drones ----
+    const D = grp(g, 10000, 0, 0); E.D = D;
+    E.dsky = landingWorld(D, 0xbcc6d0, 0xeadcc4, '#b8a688');
+    const R = rng(52);
+    for (let i = 0; i < 40; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(20 + R() * 40, 16, 10), lam('#d6c4a4')); d.scale.y = 0.18; d.position.set((R() - 0.5) * 700, -2, -60 - R() * 600); D.add(d); }
+    const dune = new THREE.Mesh(new THREE.SphereGeometry(30, 20, 12), lam('#d2c0a0')); dune.scale.set(1.0, 0.2, 0.6); dune.position.set(48, -3, -58); D.add(dune);
+    for (const [x, z, h, tilt] of [[-30, -40, 14, 0.2], [-38, -46, 9, -0.4], [50, -90, 20, 0.1], [62, -84, 6, 0.6], [-80, -120, 26, 0]]) { const c = box(D, 3, h, 3, '#9a948a', x, h / 2 - 1, z); c.rotation.z = tilt; }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(14, 1.6, 8, 24, Math.PI), lam('#8a847a')); arch.position.set(-60, -3, -70); arch.rotation.z = 0.15; D.add(arch);
+    const tower = grp(D, 46, 0, -48);
+    for (const [x, z] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(tower, 0.6, 22, 0.6, '#e8e8e4', x, 11, z);
+    box(tower, 10, 4, 10, '#f4f4f0', 0, 24, 0); box(tower, 10.2, 1.6, 10.2, '#1a2a3a', 0, 24.6, 0);
+    E.drones = [];
+    for (let i = 0; i < 3; i++) {
+      const dr = new THREE.Group(); D.add(dr);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1.2, 20, 14), new THREE.MeshPhongMaterial({ color: 0xe8e8e8, shininess: 80 })); dr.add(body);
+      box(dr, 2.6, 0.2, 0.9, '#cfd2d8', 0, 0, 0); const band = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.12, 6, 24), lam('#3a3d48')); dr.add(band);
+      const eye = glowSprite('rgba(255,90,60,1)', 'rgba(255,40,20,0.4)', 1.4); eye.position.z = 1.2; dr.add(eye);
+      E.drones.push(dr);
+    }
+    const farKeeper = new THREE.Mesh(new THREE.TorusGeometry(220, 22, 12, 60), new THREE.MeshBasicMaterial({ color: 0x8a909c, transparent: true, opacity: 0.35, fog: false }));
+    farKeeper.position.set(-400, 900, -2600); farKeeper.rotation.x = 0.3; D.add(farKeeper); E.farKeeper = farKeeper;
+    E.A = makeAstronaut(); D.add(E.A.group); E.B = makeAstronaut(); D.add(E.B.group);
+    E.tagA = textSprite('#52', 0.5); E.tagA.position.y = 2.4; E.A.group.add(E.tagA);
+    E.tagB = textSprite('#49', 0.5); E.tagB.position.y = 2.4; E.B.group.add(E.tagB);
+    E.crowd = [];
+    for (let i = 0; i < 20; i++) { const c = makeAstronaut(); c.group.position.set(-14 + (i % 7) * 4.5 + (Math.floor(i / 7) % 2) * 2, 0, -8 - Math.floor(i / 7) * 4); c.group.visible = false; D.add(c.group); E.crowd.push(c); }
+    E.lines = [
+      [0.5, `Mission log. Pilot ${pilot}. Beyond the black hole, something was waiting.`],
+      [7.5, 'It called itself the Keeper. It had been watching Earth for a very, very long time.'],
+      [14, 'It wanted to learn about us. So it scanned me. Every freckle. Every memory.'],
+      [20.5, "I didn't know it then... but it was making copies of me."],
+      [26.5, "Years later, I woke up on a quiet, empty planet, fixing the Keeper's drones."],
+      [32.5, 'Every day the same. I thought I was the only one.'],
+      [37, 'Then one day... someone walked over the hill.'],
+      [41.5, 'Same face. Same name. Same memories. It was me.'],
+      [47, 'Two of us. One plan. We flew up to the Keeper together...'],
+      [52.5, '...and switched it off. Forever.'],
+      [55.5, 'Now there are a hundred of us. Mum is going to need a lot more pancakes. 🥞'],
+    ];
+    E.sfx = [[0.3, 'deep'], [12, 'scan'], [20.5, 'hum'], [26.5, 'wind'], [30, 'beeps'], [35, 'beeps'], [37, 'wind'], [41.3, 'sting'], [47, 'whoosh'], [52.5, 'boom'], [53, () => padChord([60, 64, 67, 72, 76], 0.2, 2)], [56, 'fanfare']];
+    E.say = (text) => { caption(text, 6.5); speak(text, 0.8); };
+  } else if (id === 'worm') {
+    E.landing2 = true; st.visible = false;
+    const D = grp(g, 20000, 0, 0); E.D = D; E.dx = 20000;
+    E.sky = landingWorld(D, 0x8aa8c8, 0xf0c890, '#d8b47a');
+    const R = rng(64);
+    for (let i = 0; i < 90; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(25 + R() * 60, 18, 10), lam(['#d8b47a', '#ccA46a', '#e2c08a'][i % 3])); d.scale.y = 0.16 + R() * 0.08; d.position.set(-300 + R() * 1300, -3, (R() - 0.5) * 900); if (Math.hypot(d.position.x, d.position.z) < 60 || (Math.abs(d.position.z) < 45 + d.geometry.parameters.radius && d.position.x > -80 && d.position.x < 780) || (d.position.x > 760 && d.position.x < 840 && Math.abs(d.position.z) < 50)) continue; D.add(d); }
+    for (const [c, x, y, z, r] of [['#e8e0d0', -900, 700, -2200, 120], ['#c8a0d0', 600, 500, -2400, 70]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); D.add(m); }
+    // the worm: a chain of sandy rings ending in a round mouth of crystal teeth
+    const W = grp(D, 0, -200, 0); E.W = W; E.segs = [];
+    let p = W;
+    for (let i = 0; i < 26; i++) {
+      const sg = grp(p, 0, i ? 4.6 : 0, 0);
+      const r = 5 + Math.min(i, 6) * 0.15;
+      const body = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), lam(i % 2 ? '#b8865a' : '#a87850')); body.scale.y = 0.75; sg.add(body);
+      const ridge = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, 0.5, 6, 20), lam('#7a5434')); ridge.rotation.x = Math.PI / 2; sg.add(ridge);
+      E.segs.push(sg); p = sg;
+    }
+    const head = grp(p, 0, 4.8, 0); E.head = head;
+    const hb = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.0, 3, 24), lam('#9a6a44')); hb.position.y = 1.5; head.add(hb);
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(5.2, 24), new THREE.MeshBasicMaterial({ color: 0x4a1010, side: THREE.DoubleSide })); mouth.rotation.x = -Math.PI / 2; mouth.position.y = 3.05; head.add(mouth);
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, tooth = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.6, 6), new THREE.MeshLambertMaterial({ color: 0xe8f4ff, emissive: 0x3a5a7a })); tooth.position.set(Math.cos(a) * 4.4, 3.6, Math.sin(a) * 4.4); tooth.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); head.add(tooth); }
+    E.flaps = [];
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4, f = grp(head, Math.cos(a) * 6, 3, Math.sin(a) * 6); f.rotation.y = -a; box(f, 0.6, 5, 4.6, '#8a5a38', 0, 2.2, 0); E.flaps.push(f); }
+    E.hearts = [0, 1, 2].map(() => { const h = textSprite('♥', 2); h.material.color.set(0xff5a8a); h.visible = false; D.add(h); return h; });
+    // the pilot, and the mound racing under the sand
+    E.P = makeAstronaut(); D.add(E.P.group); E.P.group.visible = false;
+    E.mound = new THREE.Mesh(new THREE.SphereGeometry(10, 18, 10), lam('#c89c64')); E.mound.scale.y = 0.3; E.mound.visible = false; D.add(E.mound);
+    E.prints = [];
+    // the crystal oasis, far across the dunes
+    const O = grp(D, 800, 0, 0); E.O = O;
+    const water = new THREE.Mesh(new THREE.CircleGeometry(15, 40), new THREE.MeshLambertMaterial({ color: 0x3ab0e0, emissive: 0x0a4a6a })); water.rotation.x = -Math.PI / 2; water.position.y = 0.08; O.add(water);
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + R() * 0.2, d = 17 + R() * 6, h = 6 + R() * 10; const c = new THREE.Mesh(new THREE.ConeGeometry(1.2 + R(), h, 6), new THREE.MeshLambertMaterial({ color: i % 2 ? 0x7af0ff : 0xff9ae0, emissive: i % 2 ? 0x1a6a7a : 0x7a2a6a })); c.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); c.rotation.z = (R() - 0.5) * 0.4; O.add(c); const gl = glowSprite(i % 2 ? 'rgba(120,240,255,0.7)' : 'rgba(255,150,230,0.7)', 'rgba(0,0,0,0)', h); gl.position.copy(c.position); O.add(gl); }
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, tr = grp(O, Math.cos(a) * 12, 0, Math.sin(a) * 12); box(tr, 0.8, 9, 0.8, '#7a5a34', 0, 4.5, 0); for (let k = 0; k < 5; k++) { const lf = box(tr, 5, 0.3, 1.2, '#4c9a3a', 0, 9, 0); lf.rotation.y = k * Math.PI / 5; lf.rotation.z = 0.25; } }
+    E.lines = [
+      [0.5, 'Mission log. Beyond the black hole, the rocket came down on a planet made of nothing but sand.'],
+      [6, 'Two moons. No water. No wind. Just silence.'],
+      [11, 'I walked for hours. Up one dune, and down the next.'],
+      [15.5, 'Then... the sand began to tremble.'],
+      [19, 'Something huge was moving under the dunes. And it was coming closer.'],
+      [26.5, 'A sandworm. As long as a mountain.'],
+      [30.5, "I thought: this is it. I'm lunch."],
+      [34.5, "But it didn't want to eat me..."],
+      [37.5, 'It wanted a friend.'],
+      [40.5, 'So I climbed on, and we rode across the dunes, faster than any rocket.'],
+      [46, 'Up and over, in and out of the sand, like a dolphin in the sea.'],
+      [50.5, 'It took me to a secret place: a glowing crystal oasis, the only water for a thousand miles.'],
+      [55.5, 'I named him Wiggles. Best. Pet. Ever. 🪱'],
+    ];
+    E.sfx = [[0.4, () => padChord([50, 57, 62, 65], 0.16, 3)], [15.5, 'rumbleLow'], [19, 'sandRush'], [22.5, 'rumbleLow'], [26, 'wormRoar'], [26, 'boom'], [34.5, () => padChord([57, 61, 64, 69], 0.18, 2)], [36, 'purr'], [40.5, 'sandRush'], [45, 'sandRush'], [50.5, () => padChord([62, 66, 69, 74], 0.18, 2)], [56, 'fanfare']];
+    E.say = (text) => { caption(text, 6); speak(text, 0.8); };
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
     E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
@@ -1120,6 +1258,133 @@ function updateEnding(E, lt, dt) {
     canvas.style.filter = glitchT > 0 && Math.random() < 0.6 ? `hue-rotate(${Math.floor(Math.random() * 360)}deg) contrast(1.5) saturate(2)` : '';
     canvas.style.transform = glitchT > 0 && Math.random() < 0.3 ? `translateX(${(Math.random() - 0.5) * 14}px)` : '';
     hudEl.textContent = lt < 25 ? `SIGNAL         ${'▮'.repeat(1 + Math.floor((lt * 3) % 8))}\nORIGIN         UNKNOWN` : '';
+  } else if (E.id === 'clones') {
+    const space = lt < 20.5 || (lt >= 47 && lt < 54.5), hall = lt >= 20.5 && lt < 26.5, planet = lt >= 26.5 && !space;
+    E.K.visible = space; E.st.visible = space; E.H.visible = hall; E.D.visible = planet; E.beam.visible = space;
+    R.visible = space && !(lt > 52.5);
+    E.K.rotation.z += dt * 0.05;
+    hemi.intensity = planet ? 0.25 : 0.7; sunLight.intensity = planet ? 0.3 : 0.9;
+    if (space) {
+      // approach, the scan, then the last flight back to switch it off
+      const back = lt >= 47, k = back ? smooth(seg(lt, 47, 52.5)) : smooth(seg(lt, 0, 14));
+      const rp = back ? V(lerp(-60, 0, k), lerp(20, 0, k), lerp(-700, -60, k)) : V(lerp(80, 30, k), lerp(30, 10, k), lerp(-900, -320, k));
+      R.position.copy(rp); R.quaternion.setFromUnitVectors(V(0, 1, 0), rp.clone().multiplyScalar(-1).normalize());
+      E.pupil.position.copy(rp.clone().normalize().multiplyScalar(26));
+      const scanning = !back && lt > 12 && lt < 20.5;
+      E.beam.material.opacity = scanning ? 0.25 + Math.sin(lt * 9) * 0.08 : 0;
+      if (scanning) {
+        const from = rp.clone().normalize().multiplyScalar(34), len = from.distanceTo(rp);
+        E.beam.scale.set(1, len, 1); E.beam.position.copy(from.clone().lerp(rp, 0.5)); E.beam.quaternion.setFromUnitVectors(V(0, 1, 0), rp.clone().sub(from).normalize());
+        E.beam.rotateX(Math.sin(lt * 3) * 0.04);
+        hudEl.textContent = `SCANNING       ${Math.min(100, Math.round((lt - 12) / 4 * 100))}%${lt > 16.5 ? '\nCOPYING        ' + '▮'.repeat(1 + Math.floor((lt * 4) % 10)) : ''}`;
+      } else hudEl.textContent = back ? 'TARGET         THE KEEPER\nPILOTS         2' : '';
+      // the Keeper breaking apart
+      if (lt > 52.5) {
+        const x = lt - 52.5;
+        E.panels.forEach(P => { P.pnl.position.set(Math.cos(P.a) * (160 + x * P.out), Math.sin(P.a) * (160 + x * P.out), x * P.out * P.spin.z); P.pnl.rotation.x += dt * P.spin.x * 4; P.pnl.rotation.y += dt * P.spin.y * 4; });
+        E.eye.scale.setScalar(Math.max(0.01, 1 - x * 0.8)); E.pupil.visible = false; E.eyeGlow.scale.setScalar(220 + x * 400); E.eyeGlow.material.opacity = Math.max(0, 1 - x / 2);
+        if (Math.abs(x) < dt * 1.5) flash('#fff', 1500);
+      } else if (back && lt > 50) E.eye.material.color.setRGB(1, 0.66 + Math.random() * 0.3, 0.23 * Math.random());
+      if (lt < 12) { camera.position.copy(rp).add(V(20, 10, -40)); camera.lookAt(0, 0, 0); }
+      else if (lt < 20.5) { camera.position.copy(rp).add(V(40, 18, 30)); camera.lookAt(rp.clone().lerp(V(0, 0, 0), 0.35)); }
+      else if (lt < 52.5) { camera.position.copy(rp).add(V(8, 6, -24)); camera.lookAt(0, 0, 0); }
+      else { camera.position.set(120, 60, -500); camera.lookAt(0, 0, 0); }
+    } else if (hall) {
+      // gliding down the rows of pods
+      const k = seg(lt, 20.5, 26.5);
+      camera.position.set(5000 - 6 + k * 120, 2.6, 0); camera.lookAt(5000 + 20 + k * 120, 1.6, Math.sin(lt * 0.6) * 3);
+      hudEl.textContent = `COPIES MADE    ${Math.min(100, Math.floor(k * 100) + 1)}`;
+    } else {
+      const sunrise = lt >= 54.5, dx = 10000;
+      // the sky warms at the end
+      E.dsky.material.uniforms.top.value.set(sunrise ? 0x5a7ad0 : 0xbcc6d0); E.dsky.material.uniforms.bottom.value.set(sunrise ? 0xffa060 : 0xeadcc4);
+      E.farKeeper.visible = !sunrise;
+      E.drones.forEach((d, i) => { const a = lt * 0.4 + i * 2.1; d.position.set(Math.cos(a) * (18 + i * 6), 6 + i * 2 + Math.sin(lt * 1.3 + i) * 1.2, -20 + Math.sin(a) * 14); d.rotation.y = -a; });
+      const A = E.A, B = E.B, walkA = smooth(seg(lt, 26.5, 36)), walkB = smooth(seg(lt, 37.5, 41.5));
+      A.group.position.set(lerp(-20, 4, walkA), 0, lerp(10, -12, walkA)); A.group.rotation.y = lt < 37 ? 2.3 : 0.8;
+      B.group.visible = lt > 37; B.group.position.set(lerp(30, 9, walkB), 0, lerp(-34, -15, walkB)); B.group.rotation.y = -2.4;
+      E.tagA.visible = E.tagB.visible = lt > 41.5 && !sunrise;
+      for (const [P, w] of [[A, walkA > 0 && walkA < 1], [B, walkB > 0 && walkB < 1]]) P.arms.forEach((a, i) => { a.rotation.x = w ? Math.sin(lt * 8 + i * Math.PI) * 0.5 : 0; });
+      if (lt > 44 && lt < 47) { A.arms[1].rotation.z = 2.4; B.arms[0].rotation.z = -2.4; } else { A.arms[1].rotation.z = 0; B.arms[0].rotation.z = 0; }
+      E.crowd.forEach((c, i) => { c.group.visible = sunrise; c.arms[1].rotation.z = 2.5 + Math.sin(lt * 8 + i) * 0.4; c.group.position.y = Math.abs(Math.sin(lt * 5 + i)) * 0.25; });
+      if (sunrise) { A.group.position.set(-2, 0, -2); B.group.position.set(2, 0, -2); A.group.rotation.y = B.group.rotation.y = 0; A.arms[1].rotation.z = 2.5 + Math.sin(lt * 8) * 0.4; B.arms[0].rotation.z = -2.5; }
+      if (lt > 40.5 && !sunrise) { A.group.rotation.y = Math.atan2(B.group.position.x - A.group.position.x, B.group.position.z - A.group.position.z); B.group.rotation.y = A.group.rotation.y + Math.PI; }
+      const ap = A.group.position.clone().add(V(dx, 0, 0)), bp = B.group.position.clone().add(V(dx, 0, 0));
+      if (sunrise) { const k = seg(lt, 54.5, 60); camera.position.set(dx, lerp(3, 10, k), lerp(14, 30, k)); camera.lookAt(dx, 2, -8); }
+      else if (lt < 32.5) { camera.position.set(dx - 40, 10, 40); camera.lookAt(ap.x, 2, ap.z); }
+      else if (lt < 37) { camera.position.set(ap.x + 8, 2.4, ap.z + 6); camera.lookAt(ap.x, 1.6, ap.z); }
+      else if (lt < 41.5) { camera.position.set(ap.x - 6, 3, ap.z + 10); camera.lookAt(bp.x, 1.6, bp.z); }
+      else { camera.position.copy(ap).add(V(-1.4, 2.0, 2.4)); camera.lookAt(bp.x, 1.5, bp.z); }
+      hudEl.textContent = sunrise ? '' : `CLONE          #52\nTASK           FIX DRONES${lt > 41.5 ? '\nNEARBY         #49 (!!)' : ''}`;
+    }
+  } else if (E.id === 'worm') {
+    const dx = E.dx, P = E.P, W = E.W, D = E.D;
+    hemi.intensity = 0.3; sunLight.intensity = 0.45;
+    const sunset = lt >= 40 && lt < 50, oasis = lt >= 50;
+    E.sky.material.uniforms.top.value.set(oasis ? 0x22205a : sunset ? 0x4a3a7a : 0x8aa8c8); E.sky.material.uniforms.bottom.value.set(oasis ? 0xc06a6a : sunset ? 0xff9050 : 0xf0c890);
+    // A: the landing
+    const ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
+    R.position.set(dx, ry, 0); R.quaternion.identity(); R.scale.setScalar(1);
+    flicker(rocket.flame2, lt < 8.2 ? 0.8 : 0, t); rocket.astro.group.visible = lt < 9;
+    if (lt > 7.4 && lt < 9 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, 0xd8b880); }
+    P.group.visible = lt >= 9;
+    let pp = V(4, 0, 4), pyaw = 1.2, walking = false, running = false;
+    // B: walking the dunes, leaving footprints
+    if (lt >= 9 && lt < 18) { const k = seg(lt, 9.5, 18); pp = V(lerp(4, 40, k), 0, lerp(4, -6, k)); walking = k > 0 && k < 1; pyaw = Math.atan2(36, -10); }
+    // C: running from the mound
+    const moundStart = V(-150, 0, -120), moundEnd = V(44, 0, -26);
+    if (lt >= 18 && lt < 26) { const k = seg(lt, 18, 26); pp = V(lerp(40, 70, smooth(k)), 0, lerp(-6, -2, k)); running = lt > 21; walking = true; pyaw = running ? Math.atan2(30, 4) : -2.2; }
+    if (lt >= 26) pp = V(70, 0, -2);
+    E.mound.visible = lt >= 18 && lt < 26.3;
+    if (E.mound.visible) { const k = smooth(seg(lt, 18, 26)); E.mound.position.copy(moundStart.clone().lerp(moundEnd, k)); if (Math.random() < 0.7) puff(E.mound.position.clone().add(V(dx, 2, 0)), V((Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6), 3, 5, 2.5, 0xd8b880); }
+    if (walking && Math.random() < dt * 4) { const fp = box(D, 0.3, 0.05, 0.5, '#9a7a4a', pp.x, 0.03, pp.z); fp.rotation.y = pyaw; E.prints.push(fp); }
+    // D-E: the worm rises, roars, then bows its head
+    const eruptAt = V(44, 0, -26);
+    const flapOpen = lt > 26 && lt < 33.5 ? 1 : 0.15;
+    E.flaps.forEach(f => { f.rotation.z = lerp(f.rotation.z, flapOpen ? -0.9 : -0.1, Math.min(1, dt * 4)); });
+    if (lt >= 26 && lt < 40) {
+      const rise = smooth(seg(lt, 26, 29)), bow = smooth(seg(lt, 34, 37.5));
+      W.position.set(eruptAt.x, lerp(-130, -38, rise) - 32 * bow, eruptAt.z); W.rotation.set(0, Math.atan2(pp.x - eruptAt.x, pp.z - eruptAt.z), 0);
+      E.segs.forEach((sg, i) => { sg.rotation.set((i > 15 ? 1 : 0) * lerp(0.03 + Math.sin(lt * 2 + i * 0.4) * 0.02, 0.3, bow), 0, Math.sin(lt * 1.5 + i * 0.3) * 0.015); });
+      if (lt < 30) { for (let i = 0; i < 3; i++) puff(V(dx + eruptAt.x + (Math.random() - 0.5) * 14, Math.random() * 20, eruptAt.z + (Math.random() - 0.5) * 14), V((Math.random() - 0.5) * 14, 8 + Math.random() * 10, (Math.random() - 0.5) * 14), 5, 8, 3, 0xd8b880); }
+      shake = lt < 31 ? 0.5 : 0;
+      E.hearts.forEach((h, i) => { h.visible = lt > 37 && lt < 40; const hp = new THREE.Vector3(); E.head.getWorldPosition(hp); h.position.copy(hp).sub(V(dx, 0, 0)).add(V(i * 3 - 3, 6 + ((lt * 2 + i) % 3) * 2, 0)); });
+    }
+    if (lt >= 15.5 && lt < 26) shake = 0.08 + seg(lt, 15.5, 26) * 0.25;
+    // F: riding across the dunes at sunset
+    if (sunset) {
+      const k = lt - 40, base = V(-40 + k * 70, 4, 0);
+      W.position.copy(base); W.rotation.set(Math.PI / 2, 0, 0); W.rotation.order = 'YXZ'; W.rotation.y = Math.PI / 2;
+      E.segs.forEach((sg, i) => { sg.rotation.set(Math.sin(lt * 3 - i * 0.55) * 0.035 - (i === 0 ? 0.0 : 0), 0, 0); });
+      W.updateMatrixWorld(true);
+      const rideSeg = E.segs[20], wp = new THREE.Vector3(); rideSeg.getWorldPosition(wp);
+      pp = wp.sub(V(dx, 0, 0)).add(V(0, 5.6, 0)); pyaw = Math.PI / 2;
+      if (Math.random() < 0.9) puff(V(dx + base.x + 100, 1, (Math.random() - 0.5) * 8), V(-20, 6 + Math.random() * 6, (Math.random() - 0.5) * 10), 3, 6, 2, 0xe0b880);
+      E.hearts.forEach(h => { h.visible = false; });
+    }
+    // G: curled around the oasis
+    if (oasis) {
+      W.rotation.order = 'XYZ'; W.position.set(800 - 2, -2.5, -26); W.rotation.set(Math.PI / 2, 0, 0);
+      E.segs.forEach((sg, i) => { sg.rotation.set(0, 0, i < 24 ? 0.26 : 0.05); });
+      pp = V(800 + 2, 0, 15.5); pyaw = Math.PI;
+    }
+    P.group.position.copy(pp); P.group.rotation.y = pyaw;
+    const sw = walking ? Math.sin(lt * (running ? 14 : 8)) * (running ? 0.9 : 0.5) : 0;
+    P.arms.forEach((a, i) => { a.rotation.x = (i ? 1 : -1) * sw; a.rotation.z = 0; });
+    if (sunset || (lt > 55.5)) P.arms[1].rotation.z = 2.6 + Math.sin(lt * 8) * 0.3;
+    P.group.position.y += walking ? Math.abs(sw) * 0.08 : 0;
+    hudEl.textContent = lt < 15.5 ? '' : lt < 26 ? `SEISMIC        ${'▮'.repeat(1 + Math.floor(seg(lt, 15.5, 26) * 10))}` : lt < 34 ? 'LIFEFORM       ENORMOUS' : lt < 40 ? 'LIFEFORM       FRIENDLY ♥' : '';
+    // cameras
+    const wp2 = P.group.position.clone().add(V(dx, 0, 0));
+    if (lt < 8) { camera.position.set(dx + 45, 14, 70); camera.lookAt(dx, ry + 26, 0); }
+    else if (lt < 9.5) { camera.position.set(dx + 30, 8, 44); camera.lookAt(dx, 10, 0); }
+    else if (lt < 15.5) { camera.position.set(wp2.x - 30, 9, wp2.z + 22); camera.lookAt(wp2.x + 8, 2, wp2.z - 4); }
+    else if (lt < 18) { camera.position.set(wp2.x + 4, 1.8, wp2.z + 5); camera.lookAt(wp2.x, 1.4, wp2.z); }
+    else if (lt < 26) { camera.position.set(dx + 20, 45, 70); camera.lookAt(dx + (E.mound.position.x + wp2.x - dx) / 2, 0, (E.mound.position.z + wp2.z) / 2); }
+    else if (lt < 34) { camera.position.set(wp2.x + 22, 3, wp2.z + 26); camera.lookAt(dx + eruptAt.x, 50, eruptAt.z); }
+    else if (lt < 40) { camera.position.set(wp2.x + 34, 8, wp2.z + 40); camera.lookAt(wp2.x - 12, 12, wp2.z - 12); }
+    else if (sunset) { camera.position.set(wp2.x - 12, 16, 44); camera.lookAt(wp2.x + 10, Math.max(2, wp2.y - 2), 0); }
+    else { const a = (lt - 50) * 0.12; camera.position.set(dx + 800 + Math.sin(a) * 52, 18, Math.cos(a) * 52); camera.lookAt(dx + 800, 3, 0); }
   } else if (E.id === 'whale') {
     const w = E.whale.g, k = seg(lt, 4, 30);
     w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
@@ -1146,8 +1411,10 @@ function updateEnding(E, lt, dt) {
 const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_OUT = 72, END = 80, FIN = 110;
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
 const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
-const stops = () => ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
-const finT = () => ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
+const CLONE_FIN = END + 60;
+const longEnd = () => ending.id === 'clones' || ending.id === 'worm';
+const stops = () => ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const finT = () => longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -1431,12 +1698,12 @@ function film(dt) {
     bhLight.intensity = 2.2;
     const dist = rp.length();
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
-  } else if (t < FIN && !eaten) {
-    if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else SFX[s](); }, done: t > END + a })); }
+  } else if (t < (longEnd() ? CLONE_FIN : FIN) && !eaten) {
+    if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else if (typeof s === 'function') s(); else SFX[s](); }, done: t > END + a })); }
     scenery('end');
     const lt = t - END;
     R.visible = true; R.scale.setScalar(ending.id === 'aliens' ? 0.25 : ending.id === 'whale' ? 0.35 : 1); rocket.stage1.visible = false;
-    engine = endScene.landing ? (lt < 8.2 ? 0.7 : 0) : 0.35; dull = endScene.landing ? 0.35 : 0.9;
+    engine = endScene.landing || endScene.landing2 ? (lt < 8.2 ? 0.7 : 0) : 0.35; dull = endScene.landing || endScene.landing2 ? 0.35 : 0.9;
     flicker(rocket.flame2, ending.id === 'aliens' && lt > 16 ? 0.2 : 0.8, t);
     updateEnding(endScene, lt, dt);
     hudEl.textContent = '';
@@ -1460,7 +1727,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
