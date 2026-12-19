@@ -10,7 +10,7 @@
 <style>
   /* Layout: full-screen 3D world, chunky pixel UI floating on the edges */
   :root {
-    --sky: #8ecff5;
+    --sky: #04060d;
     --panel: rgba(30, 36, 28, 0.62);
     --panel-hi: rgba(30, 36, 28, 0.82);
     --ink: #fffdf3;
@@ -134,17 +134,17 @@
     user-select: text; -webkit-user-select: text;
   }
   #oops { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
-    font-family: var(--pixel); text-align: center; color: var(--edge); background: var(--sky); }
+    font-family: var(--pixel); text-align: center; color: var(--ink); background: var(--sky); }
 </style>
 
 <canvas id="game" aria-label="New World game view"></canvas>
 
 <div id="top">
-  <div class="title">New World<small id="sub">dig, build &amp; pet the animals</small></div>
+  <div class="title">New World<small id="sub">a space station above Earth</small></div>
   <div class="btns">
     <button class="btn" data-spawn="pig" title="Add a pig" aria-label="Add a pig">🐷<span class="plus">+</span></button>
     <button class="btn" data-spawn="cow" title="Add a cow" aria-label="Add a cow">🐮<span class="plus">+</span></button>
-    <button class="btn" data-spawn="person" title="Add a person" aria-label="Add a person">🧑<span class="plus">+</span></button>
+    <button class="btn" data-spawn="person" title="Add an astronaut" aria-label="Add an astronaut">🧑‍🚀<span class="plus">+</span></button>
     <button class="btn" data-spawn="duck" title="Add a baby duck" aria-label="Add a baby duck">🐥<span class="plus">+</span></button>
     <button class="btn sep" id="look" title="Change my look" aria-label="Change my look">👕</button>
     <button class="btn" id="view" title="Switch camera (F)" aria-label="Switch camera">👁</button>
@@ -156,7 +156,7 @@
 
 <div id="label"></div>
 <div id="hotbar" role="toolbar" aria-label="Blocks"></div>
-<div id="hint"><b>WASD</b> walk · <b>Space</b> jump<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br><b>1–9</b> pick a block · <b>F</b> camera</div>
+<div id="hint"><b>WASD</b> walk · <b>Space</b> jump (low gravity!)<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br><b>1–9</b> pick a block · <b>F</b> camera</div>
 <div id="stick" aria-hidden="true"><div id="knob"></div></div>
 <button id="jump" aria-label="Jump">JUMP</button>
 
@@ -203,8 +203,8 @@ if (!window.THREE) {
 
 // ---------- World data ----------
 const W = 128, D = 128, H = 72, WATER_LVL = 33;
-const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, PLANKS = 6, SAND = 7, WATER = 8, COBBLE = 9, GLASS = 10, WOOL = 11, BRICK = 12, GOLD = 13, DIAMOND = 14;
-const NAMES = { [GRASS]: 'Grass', [DIRT]: 'Dirt', [STONE]: 'Stone', [LOG]: 'Wood', [LEAVES]: 'Leaves', [PLANKS]: 'Planks', [SAND]: 'Sand', [COBBLE]: 'Cobblestone', [GLASS]: 'Glass', [WOOL]: 'Pink wool', [BRICK]: 'Bricks', [GOLD]: 'Gold ore', [DIAMOND]: 'Diamond ore' };
+const AIR = 0, HULL = 1, PLATE = 2, ROCK = 3, TRUSS = 4, SOLAR = 5, CRATE = 6, STRIPE = 7, WATER = 8, STEEL = 9, GLASS = 10, PINK = 11, HAZARD = 12, GOLD = 13, DIAMOND = 14, FOIL = 15, LIGHT = 16, SCREEN = 17;
+const NAMES = { [HULL]: 'White hull', [PLATE]: 'Floor plate', [ROCK]: 'Space rock', [TRUSS]: 'Truss', [SOLAR]: 'Solar panel', [CRATE]: 'Crate', [STRIPE]: 'Blue panel', [STEEL]: 'Steel', [GLASS]: 'Window', [PINK]: 'Pink cushion', [HAZARD]: 'Hazard stripes', [GOLD]: 'Gold ore', [DIAMOND]: 'Diamond ore', [FOIL]: 'Gold foil', [LIGHT]: 'Light', [SCREEN]: 'Screen' };
 const world = new Uint8Array(W * H * D);
 const idx = (x, y, z) => x + z * W + y * W * D;
 const inB = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
@@ -231,53 +231,92 @@ function vnoise(x, z, s) {
   return a + (b - a) * u + (c - a) * w + (a - b - c + d) * u * w;
 }
 
-const POND = { x: 92, z: 88 };
-const SPAWN = { x: 60, z: 52 };
+// The station floats in empty space: falling off it sends you back home
+const FLOOR = 40;
+const SPAWN = { x: 64, y: FLOOR + 1, z: 67 };
+// Inside floors of the modules, for placing animals and astronauts: [x0, x1, z0, z1]
+const ROOMS = { node: [58, 70, 62, 72], farm: [60, 68, 77, 90], store: [61, 67, 36, 50], left: [44, 53, 60, 67], right: [75, 84, 60, 67] };
 function topY(x, z) { for (let y = H - 1; y >= 0; y--) if (solid(x, y, z)) return y + 1; return 1; }
-
-// Rolling hills about 35 blocks deep, with gold below y 26 and diamonds near the bottom
+// The highest spot at or below `from` where a body fits, or -1
+function standY(x, z, from) {
+  for (let y = Math.min(H - 2, from); y >= Math.max(1, from - 6); y--) if (solid(x, y - 1, z) && !solid(x, y, z) && !solid(x, y + 1, z)) return y;
+  return -1;
+}
+function fill(x0, x1, y0, y1, z0, z1, t) {
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (inB(x, y, z)) world[idx(x, y, z)] = t;
+}
+// A hollow module with bevelled long edges, a ring stripe every 6 blocks, windows and ceiling lights
+function module(x0, x1, y0, y1, z0, z1, axis, band) {
+  const alongZ = axis === 'z';
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const side = alongZ ? (x === x0 || x === x1) : (z === z0 || z === z1);
+    const end = alongZ ? (z === z0 || z === z1) : (x === x0 || x === x1);
+    const cap = y === y0 || y === y1;
+    const i = idx(x, y, z);
+    if (!side && !end && !cap) { world[i] = AIR; continue; }
+    if (side && cap && !end) { world[i] = AIR; continue; }
+    const along = alongZ ? z - z0 : x - x0, across = alongZ ? x : z, mid = alongZ ? (x0 + x1) / 2 : (z0 + z1) / 2;
+    let t = HULL;
+    if (end) t = y === y0 ? PLATE : HULL;
+    else if (y === y0) t = PLATE;
+    else if (along % 6 === 3) t = band;
+    else if (side && y >= y0 + 2 && y <= y0 + 3 && along % 3 !== 0) t = GLASS;
+    else if (y === y1 && Math.abs(across - mid) < 1 && along % 4 === 1) t = LIGHT;
+    world[i] = t;
+  }
+}
 function generate() {
   world.fill(AIR);
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    let h = 30 + vnoise(x / 40, z / 40, 3) * 12 + vnoise(x / 16, z / 16, 1) * 6 + vnoise(x / 6, z / 6, 2) * 2;
-    const pd = Math.hypot(x - POND.x, z - POND.z);
-    if (pd < 11) h = Math.min(h, WATER_LVL + 1) - (11 - pd) * 0.8;
-    const sd = Math.hypot(x - SPAWN.x, z - SPAWN.z);
-    if (sd < 8) h = h + (38 - h) * (1 - sd / 8) * 0.85;
-    h = Math.max(4, Math.min(H - 14, Math.round(h)));
-    const beach = h <= WATER_LVL + 1;
-    const dirtDepth = 3 + (hash2(x, z, 7) < 0.5 ? 1 : 0);
-    for (let y = 0; y < h; y++) {
-      let t = STONE;
-      if (y === h - 1) t = beach ? SAND : GRASS;
-      else if (y >= h - dirtDepth) t = beach && y >= h - 3 ? SAND : DIRT;
-      else if (y > 0) {
-        const r = hash2(x + y * 1031, z, 9);
-        if (y < 14 && r < 0.006) t = DIAMOND;
-        else if (y < 26 && r > 0.988) t = GOLD;
-      }
-      world[idx(x, y, z)] = t;
+  // The long truss that holds everything together, with hazard stripes on its edges
+  fill(6, 121, 37, 39, 62, 65, TRUSS);
+  for (let x = 6; x <= 121; x++) { world[idx(x, 39, 62)] = HAZARD; world[idx(x, 39, 65)] = HAZARD; }
+  // Solar wings at both ends, flat enough to walk on
+  for (const [x0, x1] of [[8, 17], [20, 29], [98, 107], [110, 119]]) {
+    for (const [z0, z1] of [[26, 61], [66, 101]]) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      const mast = x === x0 + 4 || x === x0 + 5;
+      world[idx(x, 39, z)] = mast ? TRUSS : (z - z0) % 12 === 11 ? FOIL : SOLAR;
     }
-    for (let y = h; y < WATER_LVL; y++) world[idx(x, y, z)] = WATER;
   }
-  const R = rng(SEED), trees = [];
-  for (let n = 0; n < 3000 && trees.length < 64; n++) {
-    const x = 3 + Math.floor(R() * (W - 6)), z = 3 + Math.floor(R() * (D - 6));
-    const ty = topY(x, z);
-    if (get(x, ty - 1, z) !== GRASS) continue;
-    if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8 || Math.hypot(x - POND.x, z - POND.z) < 14) continue;
-    if (trees.some(t => Math.hypot(t[0] - x, t[1] - z) < 5)) continue;
-    trees.push([x, z]);
-    const th = 4 + Math.floor(R() * 2);
-    for (let dy = -2; dy <= 1; dy++) {
-      const r = dy < 0 ? 2 : 1, ly = ty + th + dy;
-      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
-        if (Math.abs(dx) === r && Math.abs(dz) === r && (dy === 1 || R() < 0.5)) continue;
-        if (inB(x + dx, ly, z + dz) && get(x + dx, ly, z + dz) === AIR) world[idx(x + dx, ly, z + dz)] = LEAVES;
-      }
-    }
-    for (let y = ty; y < ty + th; y++) world[idx(x, y, z)] = LOG;
+  // White radiator fins
+  for (const x of [36, 92]) { fill(x, x, 40, 46, 66, 79, HULL); fill(x, x, 40, 46, 48, 61, HULL); }
+  // Modules along the station, from the old gold one at the back to the docked capsule at the front
+  module(58, 70, 40, 50, 18, 33, 'z', FOIL);
+  module(59, 69, 40, 48, 34, 52, 'z', STRIPE);
+  module(56, 72, 40, 50, 53, 74, 'z', STRIPE);
+  module(59, 69, 40, 48, 75, 92, 'z', PINK);
+  module(60, 68, 40, 47, 93, 106, 'z', STRIPE);
+  module(42, 55, 40, 48, 58, 69, 'x', FOIL);
+  module(73, 86, 40, 48, 58, 69, 'x', STRIPE);
+  // A little capsule docked at the front
+  for (let z = 107; z <= 115; z++) {
+    const r = z <= 109 ? 4 : z <= 111 ? 3 : z <= 113 ? 2 : 1;
+    fill(64 - r, 64 + r, 44 - r, 44 + r, z, z, z === 115 ? STEEL : (z === 110 ? STRIPE : HULL));
   }
+  // Doorways through every module, and two hatches out onto the truss
+  fill(62, 66, 41, 44, 19, 109, AIR);
+  fill(43, 85, 41, 44, 62, 66, AIR);
+  fill(42, 42, 41, 43, 62, 65, AIR); fill(86, 86, 41, 43, 62, 65, AIR);
+  fill(63, 65, 42, 43, 110, 110, SCREEN);
+  // A glass floor in the big hub for looking down at Earth
+  fill(60, 68, FLOOR, FLOOR, 56, 60, GLASS);
+  // Antenna on the storage module
+  fill(64, 64, 49, 53, 42, 42, STEEL); fill(62, 66, 54, 54, 40, 44, STEEL); world[idx(64, 55, 42)] = LIGHT;
+  // Inside: crates, screens and cushions
+  for (let z = 36; z <= 50; z += 4) { world[idx(60, 41, z)] = CRATE; world[idx(68, 41, z + 2)] = CRATE; if (z % 8 === 4) world[idx(60, 42, z)] = CRATE; }
+  for (let x = 44; x <= 53; x += 3) { world[idx(x, 42, 58)] = SCREEN; world[idx(x, 42, 69)] = SCREEN; }
+  for (let x = 75; x <= 84; x += 3) { world[idx(x, 42, 58)] = SCREEN; world[idx(x, 42, 69)] = SCREEN; }
+  for (const [x, z] of [[57, 72], [58, 72], [71, 72], [70, 72], [57, 54], [71, 54]]) world[idx(x, 41, z)] = PINK;
+  // An asteroid full of treasure, reached by a bridge off the back-left solar wing
+  const ax = 24, ay = 44, az = 113;
+  for (let y = ay - 9; y <= ay + 9; y++) for (let z = az - 9; z <= az + 9; z++) for (let x = ax - 9; x <= ax + 9; x++) {
+    if (!inB(x, y, z)) continue;
+    const d = Math.hypot(x - ax, (y - ay) * 1.15, z - az);
+    const rr = 6 + (vnoise(x / 3 + z / 5, y / 3, 21) - 0.5) * 3;
+    if (d >= rr) continue;
+    const r = hash2(x + y * 1031, z, 9);
+    world[idx(x, y, z)] = r < (d < rr - 1.5 ? 0.03 : 0.012) ? DIAMOND : r > (d < rr - 1.5 ? 0.9 : 0.97) ? GOLD : ROCK;
+  }
+  fill(23, 26, 39, 39, 102, 109, TRUSS);
 }
 // The untouched world is generated once and copied back whenever it is needed again
 let BASE = null;
@@ -295,12 +334,12 @@ const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 const scene = new THREE.Scene();
-const SKY = 0x8ecff5;
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 40, 110);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7f8c70, 0.8));
-const sunLight = new THREE.DirectionalLight(0xffffff, 0.5); sunLight.position.set(0.4, 1, 0.3); scene.add(sunLight);
+scene.background = new THREE.Color(0x03050c);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 2600);
+// Light from the Sun above and a soft blue glow bouncing up from Earth
+const sunDir = new THREE.Vector3(0.45, 0.62, -0.65).normalize();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x4a6a9a, 0.6));
+const sunLight = new THREE.DirectionalLight(0xffffff, 0.75); sunLight.position.copy(sunDir); scene.add(sunLight);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -318,31 +357,36 @@ function paint(tile, fn) {
     actx.fillRect(ox + x, oy + y, 1, 1);
   }
 }
-const GR = [106, 172, 62], DI = [134, 96, 67], BARK = [110, 84, 50];
-const gd = Array.from({ length: 16 }, () => 3 + Math.floor(TR() * 2.5));
-paint(0, () => v(GR, jit()));
-paint(1, (x, y) => y < gd[x] ? v(GR, jit()) : v(DI, jit()));
-paint(2, () => v(DI, jit(0.82, 1.12)));
-paint(3, () => v([128, 128, 130], TR() < 0.12 ? 0.72 : jit()));
-paint(4, (x) => v(BARK, (x % 4 === 0 ? 0.72 : 1) * jit(0.9, 1.08)));
-paint(5, (x, y) => { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); return d > 6.5 ? v(BARK, jit()) : v([176, 142, 88], (Math.floor(d) % 2 ? 0.85 : 1) * jit(0.95, 1.05)); });
-paint(6, () => TR() < 0.18 ? v([40, 96, 28], 1) : v([62, 138, 44], jit(0.8, 1.15)));
-paint(7, (x, y) => { const row = y >> 2, seam = (x + row * 5) % 16 === 0; return v([182, 144, 90], (y % 4 === 3 || seam) ? 0.68 : jit(0.92, 1.06)); });
-paint(8, () => v([222, 210, 156], jit(0.92, 1.05)));
-paint(9, () => v([56, 118, 222], jit(0.9, 1.1), 0.72));
-paint(10, (x, y) => v([124, 124, 126], ((x + (y >> 2) * 3) % 5 === 0 || y % 4 === 0) ? 0.62 : jit(0.85, 1.12)));
-paint(11, (x, y) => (x === 0 || y === 0 || x === 15 || y === 15) ? [235, 245, 255, 0.95] : ((x === y + 3 && x < 9) || (x === y + 5 && x < 10)) ? [255, 255, 255, 0.7] : [190, 225, 255, 0.16]);
+const ROCKC = [122, 112, 104];
+const rim = (x, y) => x === 0 || y === 0 || x === 15 || y === 15;
+// 0 hull, 1 floor plate, 2 truss, 3 rock, 4 gold foil, 5 solar, 6 crate, 7 light, 8 screen, 9 blue panel, 10 hazard, 11 glass, 12 pink, 13 steel, 14 gold, 15 diamond
+paint(0, (x, y) => v([228, 230, 234], (x % 8 === 0 || y % 8 === 0) ? 0.84 : (x % 8 === 2 && y % 8 === 2) ? 0.76 : jit(0.97, 1.03)));
+paint(1, (x, y) => v([150, 156, 166], rim(x, y) ? 0.72 : ((x % 4 === 1 && y % 4 === 1) || (x % 4 === 3 && y % 4 === 3)) ? 1.2 : jit(0.94, 1.04)));
+paint(2, (x, y) => (x < 2 || x > 13 || y < 2 || y > 13 || Math.abs(x - y) < 1.5 || Math.abs(x + y - 15) < 1.5) ? v([178, 182, 190], jit(0.9, 1.06)) : v([34, 38, 48], 1));
+paint(3, (x, y) => v(ROCKC, hash2(x >> 1, y >> 1, 3) < 0.2 ? 0.7 : jit(0.86, 1.1)));
+paint(4, (x, y) => v([222, 170, 56], 0.72 + hash2(x >> 1, y >> 1, 4) * 0.5));
+paint(5, (x, y) => (x % 4 === 0 || y % 8 === 0) ? v([176, 182, 194], 1) : v([30, 52, 118], (x + y < 12 ? 1.25 : 1) * jit(0.92, 1.06)));
+paint(6, (x, y) => (x < 2 || y < 2 || x > 13 || y > 13 || x === 7 || x === 8) ? v([150, 112, 64], jit(0.92, 1.05)) : v([206, 178, 124], jit(0.92, 1.06)));
+paint(7, (x, y) => rim(x, y) ? v([150, 156, 166], 1) : v([255, 250, 226], jit(0.97, 1)));
+paint(8, (x, y) => {
+  if (rim(x, y) || x === 1 || y === 1 || x === 14 || y === 14) return v([120, 126, 136], 1);
+  if (y % 3 === 0 && x > 2 && x < 4 + hash2(y, 0, 8) * 10) return y % 6 === 0 ? [96, 232, 150, 1] : [90, 200, 255, 1];
+  return [18, 26, 36, 1];
+});
+paint(9, (x, y) => v([46, 96, 206], (x % 8 === 0 || y % 8 === 0) ? 0.8 : jit(0.94, 1.06)));
+paint(10, (x, y) => ((x + y) >> 2) % 2 ? v([242, 196, 44], jit(0.95, 1.04)) : v([36, 36, 40], 1));
+paint(11, (x, y) => rim(x, y) ? [235, 245, 255, 0.95] : ((x === y + 3 && x < 9) || (x === y + 5 && x < 10)) ? [255, 255, 255, 0.6] : [170, 215, 255, 0.12]);
 paint(12, () => v([242, 150, 192], jit(0.9, 1.06)));
-paint(13, (x, y) => { const off = (y >> 2) % 2 ? 4 : 0; return (y % 4 === 3 || (x + off) % 8 === 0) ? v([205, 195, 182], jit(0.95, 1.03)) : v([156, 72, 56], jit(0.88, 1.1)); });
+paint(13, (x, y) => v([92, 98, 110], (x % 8 === 0 || y % 8 === 0) ? 0.78 : jit(0.94, 1.06)));
 const speck = (x, y, s) => hash2(x >> 1, y >> 1, s) < 0.22;
-paint(14, (x, y) => speck(x, y, 14) ? v([246, 206, 64], jit(0.9, 1.1)) : v([128, 128, 130], jit()));
-paint(15, (x, y) => speck(x, y, 15) ? v([92, 232, 228], jit(0.9, 1.1)) : v([128, 128, 130], jit()));
+paint(14, (x, y) => speck(x, y, 14) ? v([246, 206, 64], jit(0.9, 1.1)) : v(ROCKC, jit()));
+paint(15, (x, y) => speck(x, y, 15) ? v([92, 232, 228], jit(0.9, 1.1)) : v(ROCKC, jit()));
 const tex = new THREE.CanvasTexture(atlas);
 tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
 
 // [top, bottom, side] tile for each block
-const FT = { [GRASS]: [0, 2, 1], [DIRT]: [2, 2, 2], [STONE]: [3, 3, 3], [LOG]: [5, 5, 4], [LEAVES]: [6, 6, 6], [PLANKS]: [7, 7, 7], [SAND]: [8, 8, 8], [WATER]: [9, 9, 9], [COBBLE]: [10, 10, 10], [GLASS]: [11, 11, 11], [WOOL]: [12, 12, 12], [BRICK]: [13, 13, 13], [GOLD]: [14, 14, 14], [DIAMOND]: [15, 15, 15] };
-const CRUMB = { [GRASS]: '#6aac3e', [DIRT]: '#866043', [STONE]: '#808082', [LOG]: '#6e5432', [LEAVES]: '#3e8a2c', [PLANKS]: '#b6905a', [SAND]: '#ded29c', [COBBLE]: '#787878', [GLASS]: '#cfe8ff', [WOOL]: '#f296c0', [BRICK]: '#9c4838', [GOLD]: '#f6ce40', [DIAMOND]: '#5ce8e4' };
+const FT = { [HULL]: [0, 0, 0], [PLATE]: [1, 13, 1], [ROCK]: [3, 3, 3], [TRUSS]: [2, 2, 2], [SOLAR]: [5, 5, 13], [CRATE]: [6, 6, 6], [STRIPE]: [9, 9, 9], [STEEL]: [13, 13, 13], [GLASS]: [11, 11, 11], [PINK]: [12, 12, 12], [HAZARD]: [10, 10, 10], [GOLD]: [14, 14, 14], [DIAMOND]: [15, 15, 15], [FOIL]: [4, 4, 4], [LIGHT]: [7, 7, 7], [SCREEN]: [8, 8, 8] };
+const CRUMB = { [HULL]: '#e4e6ea', [PLATE]: '#969ca6', [ROCK]: '#7a7068', [TRUSS]: '#b2b6be', [SOLAR]: '#1e3476', [CRATE]: '#ceb27c', [STRIPE]: '#2e60ce', [STEEL]: '#5c626e', [GLASS]: '#cfe8ff', [PINK]: '#f296c0', [HAZARD]: '#f2c42c', [GOLD]: '#f6ce40', [DIAMOND]: '#5ce8e4', [FOIL]: '#dea838', [LIGHT]: '#fffae2', [SCREEN]: '#5ac8ff' };
 
 // Corners listed bottom-left, bottom-right, top-right, top-left as seen from outside
 const FACES = [
@@ -419,16 +463,74 @@ function buildChunk(ci) {
   chunkMeshes[ci] = { o: mo, g: mg, w: mw };
 }
 
-// ---------- Sky bits ----------
-const sun = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ color: 0xfff3a0, fog: false }));
+// ---------- Space: stars, Sun, Earth and Moon ----------
+// Stars, Sun and Moon ride along with the camera so they always look endlessly far away
+const sky = new THREE.Group(); scene.add(sky);
+{
+  const R = rng(77), n = 3200, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = R() * 2 - 1, a = R() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+    pos.set([Math.cos(a) * r * 1500, u * 1500, Math.sin(a) * r * 1500], i * 3);
+    const b = 0.35 + Math.pow(R(), 3) * 0.65, tint = R();
+    col.set([b * (tint < 0.15 ? 0.8 : 1), b * (tint < 0.15 ? 0.88 : tint > 0.9 ? 0.9 : 1), b * (tint > 0.9 ? 0.75 : 1)], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  sky.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false })));
+}
+function glowTex(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, inner); gr.addColorStop(0.25, outer); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const sun = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: 0xfffbe8, fog: false }));
 scene.add(sun);
-const sunDir = new THREE.Vector3(0.45, 0.62, -0.65).normalize();
-const clouds = [];
-const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false });
-{ const R = rng(99); for (let i = 0; i < 14; i++) {
-  const c = new THREE.Mesh(new THREE.BoxGeometry(4 + R() * 8, 1, 3 + R() * 5), cloudMat);
-  c.position.set(-30 + R() * 124, H + 12 + R() * 4, -30 + R() * 124); scene.add(c); clouds.push(c);
-} }
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,250,225,0.9)', 'rgba(255,220,150,0.25)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+sunGlow.scale.set(56, 56, 1); scene.add(sunGlow);
+const moon = new THREE.Mesh(new THREE.SphereGeometry(32, 32, 24), new THREE.MeshLambertMaterial({ color: 0xc4c4ca }));
+moon.position.set(-0.5, 0.2, 0.85).normalize().multiplyScalar(1300); sky.add(moon);
+
+// Earth: a painted globe far below, with its own drifting clouds and a thin blue glow at the edge
+function earthTextures() {
+  const w = 1024, h = 512;
+  const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const lc = mk(), cc = mk(), li = lc.getContext('2d').createImageData(w, h), ci = cc.getContext('2d').createImageData(w, h);
+  // Noise on the sphere itself, so there is no seam where the map wraps around
+  const n3 = (x, y, z, s) => (vnoise(x + 11.3, y + 3.1, s) + vnoise(y + 5.7, z + 1.9, s + 1) + vnoise(z + 7.1, x + 9.4, s + 2)) / 3;
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  for (let j = 0; j < h; j++) {
+    const lat = (0.5 - (j + 0.5) / h) * Math.PI, py = Math.sin(lat), cr = Math.cos(lat), alat = Math.abs(lat) * 180 / Math.PI;
+    for (let i = 0; i < w; i++) {
+      const lon = (i + 0.5) / w * Math.PI * 2, px = cr * Math.cos(lon), pz = cr * Math.sin(lon);
+      const e = n3(px * 1.7, py * 1.7, pz * 1.7, 30) * 0.62 + n3(px * 4.5, py * 4.5, pz * 4.5, 40) * 0.28 + n3(px * 12, py * 12, pz * 12, 50) * 0.1;
+      let c;
+      if (e < LAND) c = mixc([14, 48, 112], [40, 116, 190], Math.max(0, 1 - (LAND - e) * 14));
+      else {
+        const dry = n3(px * 3, py * 3, pz * 3, 60) + (alat > 12 && alat < 35 ? 0.08 : 0) - (alat < 10 ? 0.06 : 0);
+        c = dry > 0.53 ? [196, 168, 108] : dry > 0.5 ? [140, 140, 80] : [62, 124, 58];
+        if (e > LAND + 0.07) c = mixc(c, [120, 104, 86], 0.6);
+      }
+      if (alat > 72 || (alat > 62 && e > LAND)) c = [236, 242, 248];
+      const k = (j * w + i) * 4;
+      li.data[k] = c[0]; li.data[k + 1] = c[1]; li.data[k + 2] = c[2]; li.data[k + 3] = 255;
+      const cl = n3(px * 3.2, py * 3.2, pz * 3.2, 70) * 0.6 + n3(px * 9, py * 9, pz * 9, 80) * 0.4;
+      ci.data[k] = ci.data[k + 1] = ci.data[k + 2] = 255;
+      ci.data[k + 3] = Math.max(0, Math.min(1, (cl - 0.545) * 9)) * 220;
+    }
+  }
+  lc.getContext('2d').putImageData(li, 0, 0); cc.getContext('2d').putImageData(ci, 0, 0);
+  return [new THREE.CanvasTexture(lc), new THREE.CanvasTexture(cc)];
+}
+const LAND = 0.515;
+const [landTex, cloudTex] = earthTextures();
+const earth = new THREE.Group();
+earth.position.set(W / 2, -660, D / 2); earth.rotation.z = 0.41; scene.add(earth);
+const globe = new THREE.Mesh(new THREE.SphereGeometry(600, 96, 64), new THREE.MeshLambertMaterial({ map: landTex }));
+const cloudBall = new THREE.Mesh(new THREE.SphereGeometry(604, 96, 64), new THREE.MeshLambertMaterial({ map: cloudTex, transparent: true, depthWrite: false }));
+const air = new THREE.Mesh(new THREE.SphereGeometry(632, 64, 48), new THREE.MeshBasicMaterial({ color: 0x4a9cff, transparent: true, opacity: 0.22, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+earth.add(globe, cloudBall, air);
 
 // ---------- Box-model helpers ----------
 const UNIT = new THREE.BoxGeometry(1, 1, 1);
@@ -437,6 +539,9 @@ const mat = (c) => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: 
 const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 });
 function bx(p, w, h, d, col, x, y, z) { const m = new THREE.Mesh(UNIT, mat(col)); m.scale.set(w, h, d); m.position.set(x, y, z); p.add(m); return m; }
 function piv(p, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }
+// Everyone wears a see-through bubble helmet in space
+const helmetMat = new THREE.MeshLambertMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.28, depthWrite: false });
+function helmet(head, w, h, d, x, y, z) { const m = new THREE.Mesh(UNIT, helmetMat); m.scale.set(w, h, d); m.position.set(x, y, z); m.renderOrder = 3; head.add(m); }
 
 function makePig() {
   const g = new THREE.Group(), legs = [];
@@ -458,6 +563,7 @@ function makePig() {
     bx(head, 0.07, 0.07, 0.02, '#ffffff', s * 0.2, 0.08, 0.335);
     bx(head, 0.07, 0.07, 0.02, '#1c1c1c', s * 0.13, 0.08, 0.335);
   }
+  helmet(head, 0.68, 0.7, 0.64, 0, 0.06, 0.12);
   return { group: g, legs, arms: [], head, wings: [], hw: 0.36, h: 0.95 };
 }
 function makeCow() {
@@ -484,6 +590,7 @@ function makeCow() {
     bx(head, 0.12, 0.06, 0.08, '#e9e2d0', s * 0.32, 0.2, 0.1);
     bx(head, 0.06, 0.12, 0.08, '#e9e2d0', s * 0.37, 0.28, 0.1);
   }
+  helmet(head, 0.92, 0.8, 0.66, 0, 0.06, 0.12);
   return { group: g, legs, arms: [], head, wings: [], hw: 0.45, h: 1.35 };
 }
 const LOOKS = {
@@ -491,11 +598,13 @@ const LOOKS = {
   coral: { skin: '#c69c76', hair: '#2b1d14', shirt: '#ff7a59', pants: '#2d6f73', shoe: '#f2f2f2', eye: '#3b2a1c' },
   mint: { skin: '#f3cfa6', hair: '#6b3f8f', long: true, shirt: '#7fdcc0', pants: '#f0a33a', shoe: '#4a4a4a', eye: '#4a2f80' },
   sunny: { skin: '#f0c49c', hair: '#f2d16b', long: true, shirt: '#ffcf3f', pants: '#3f9bd8', shoe: '#ffffff', eye: '#2f6fbf' },
+  astro: { skin: '#f0c49c', hair: '#5a3520', shirt: '#f2f2ee', pants: '#e2e2dc', shoe: '#5a5f6a', eye: '#2f6fbf', suit: true },
+  orange: { skin: '#c69c76', hair: '#2b1d14', shirt: '#f08a2c', pants: '#e07a22', shoe: '#3a3a3a', eye: '#3b2a1c', suit: true },
   farmer: { skin: '#b78463', robe: '#4f8a3c', apron: '#e9dcc0', hat: '#e8c35a', eye: '#3b2a1c' },
 };
 // Looks saved or sent by older versions of the game
 const OLD_LOOKS = { steve: 'coral', alex: 'mint', villager: 'farmer' };
-const PLAYER_LOOKS = ['pink', 'coral', 'mint', 'sunny'];
+const PLAYER_LOOKS = ['pink', 'astro', 'orange', 'coral', 'mint', 'sunny'];
 function makePerson(vn) {
   const V = LOOKS[vn] || LOOKS[OLD_LOOKS[vn]] || LOOKS.coral;
   const g = new THREE.Group(), legs = [], arms = [];
@@ -534,6 +643,14 @@ function makePerson(vn) {
     bx(head, 0.48, 0.1, 0.48, V.hair, 0, 0.44, 0);
     bx(head, 0.48, 0.3, 0.08, V.hair, 0, 0.3, -0.21);
     if (V.long) bx(head, 0.5, 0.42, 0.08, V.hair, 0, 0.02, -0.23);
+    if (V.suit) {
+      // Space suit: a life-support backpack, a chest control panel and a neck ring
+      bx(g, 0.44, 0.56, 0.18, '#d6d8dc', 0, 1.1, -0.22);
+      bx(g, 0.22, 0.14, 0.03, '#3f6fd8', 0, 1.18, 0.14);
+      bx(g, 0.06, 0.06, 0.03, '#e8463c', 0.08, 1.05, 0.14);
+      bx(head, 0.56, 0.06, 0.56, '#9aa0aa', 0, 0.0, 0);
+    }
+    helmet(head, 0.66, 0.66, 0.66, 0, 0.26, 0);
   }
   return { group: g, legs, arms, head, wings: [], hw: 0.3, h: 1.8 };
 }
@@ -550,6 +667,7 @@ function makeDuck() {
   bx(head, 0.22, 0.22, 0.22, '#ffe066', 0, 0.08, 0);
   bx(head, 0.14, 0.06, 0.1, O, 0, 0.04, 0.15);
   for (const s of [-1, 1]) bx(head, 0.04, 0.05, 0.02, '#222222', s * 0.07, 0.12, 0.111);
+  helmet(head, 0.34, 0.34, 0.42, 0, 0.08, 0.06);
   return { group: g, legs, arms: [], head, wings, hw: 0.17, h: 0.48 };
 }
 
@@ -631,6 +749,8 @@ function updateFx(dt) {
 }
 
 // ---------- Bodies & physics ----------
+// Low gravity: you fall slowly and jump high
+const GRAVITY = 15, JUMP = 7.2;
 function hits(b) {
   const x0 = Math.floor(b.pos.x - b.hw), x1 = Math.floor(b.pos.x + b.hw - 1e-4);
   const z0 = Math.floor(b.pos.z - b.hw), z1 = Math.floor(b.pos.z + b.hw - 1e-4);
@@ -641,7 +761,7 @@ function hits(b) {
 function physics(b, dt) {
   if (hits(b)) { b.pos.y = Math.floor(b.pos.y) + 1; b.vel.y = 0; return; }
   b.inWater = blockAt(b.pos.x, b.pos.y + Math.min(0.6, b.h * 0.4), b.pos.z) === WATER;
-  b.vel.y += (b.inWater ? -6 : -26) * dt;
+  b.vel.y += (b.inWater ? -6 : -GRAVITY) * dt;
   b.vel.y = Math.max(b.vel.y, b.inWater ? -2 : -30);
   b.pos.x += b.vel.x * dt; if (hits(b)) { b.pos.x -= b.vel.x * dt; b.hitWall = true; }
   b.pos.z += b.vel.z * dt; if (hits(b)) { b.pos.z -= b.vel.z * dt; b.hitWall = true; }
@@ -679,7 +799,7 @@ const KIND = {
   person: { build: makePerson, speed: 1.4, word: 'Hi!', sound: 'hi' },
   duck: { build: makeDuck, speed: 1.8, word: 'Peep!', sound: 'peep' },
 };
-const KINDS = ['pig', 'cow', 'person', 'duck'], VARS = [null, 'coral', 'mint', 'sunny', 'pink', 'farmer'];
+const KINDS = ['pig', 'cow', 'person', 'duck'], VARS = [null, 'coral', 'mint', 'sunny', 'pink', 'farmer', 'astro', 'orange'];
 const mobs = [], hitboxes = [], mobById = new Map();
 let nextMobId = 1;
 // Everyone playing: you plus friends seen through the room
@@ -780,7 +900,7 @@ class Mob {
     if (want) { this.vel.x = want[0] * spd; this.vel.z = want[1] * spd; this.targetYaw = Math.atan2(want[0], want[1]); }
     else { this.vel.x = 0; this.vel.z = 0; }
     stepBody(this, dt);
-    if (this.hitWall && this.onGround && want) this.vel.y = 8.2;
+    if (this.hitWall && this.onGround && want) this.vel.y = JUMP;
     if (blockAt(this.pos.x, this.pos.y + this.h * 0.35, this.pos.z) === WATER) this.vel.y = 1.6;
     animate(this, dt);
   }
@@ -808,29 +928,32 @@ if (saved && Array.isArray(saved.edits)) for (const [i, t] of saved.edits) if (i
 buildWorld();
 setPlayerLook(playerLook);
 
-function findLand(R, test) {
-  for (let n = 0; n < 500; n++) {
-    const x = 2 + Math.floor(R() * (W - 4)), z = 2 + Math.floor(R() * (D - 4)), y = topY(x, z);
-    const t = get(x, y - 1, z);
-    if (t !== WATER && blockAt(x, y, z) !== WATER && test(x, z)) return [x + 0.5, y, z + 0.5];
+// A random spot on the floor of one of the modules
+function roomSpot(R, name) {
+  const [x0, x1, z0, z1] = ROOMS[name];
+  for (let n = 0; n < 60; n++) {
+    const x = x0 + Math.floor(R() * (x1 - x0 + 1)), z = z0 + Math.floor(R() * (z1 - z0 + 1));
+    if (standY(x, z, FLOOR + 1) === FLOOR + 1) return [x + 0.5, FLOOR + 1, z + 0.5];
   }
-  return [SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5];
+  return [SPAWN.x + 0.5, SPAWN.y, SPAWN.z + 0.5];
 }
 function defaultMobs() {
   const R = rng(SEED + 5);
-  const nearHome = (x, z) => { const d = Math.hypot(x - SPAWN.x, z - SPAWN.z); return d > 4 && d < 20; };
-  for (let i = 0; i < 3; i++) new Mob('pig', null, ...findLand(R, nearHome));
-  for (let i = 0; i < 3; i++) new Mob('cow', null, ...findLand(R, nearHome));
-  for (const v of ['mint', 'farmer', 'coral']) new Mob('person', v, ...findLand(R, nearHome));
-  const pondSide = (x, z) => { const d = Math.hypot(x - POND.x, z - POND.z); return d > 11 && d < 14; };
-  const first = findLand(R, pondSide);
+  // Pigs and cows live in the pink farm module; ducklings in the big hub
+  for (let i = 0; i < 3; i++) new Mob('pig', null, ...roomSpot(R, 'farm'));
+  for (let i = 0; i < 2; i++) new Mob('cow', null, ...roomSpot(R, 'farm'));
+  new Mob('person', 'astro', ...roomSpot(R, 'left'));
+  new Mob('person', 'orange', ...roomSpot(R, 'store'));
+  new Mob('person', 'astro', ...roomSpot(R, 'right'));
+  const first = roomSpot(R, 'node');
   for (let i = 0; i < 4; i++) new Mob('duck', null, first[0] + (i % 2) * 0.6, first[1], first[2] + i * 0.5);
 }
+function goHome() { player.pos.set(SPAWN.x + 0.5, SPAWN.y, SPAWN.z + 0.5); player.vel.set(0, 0, 0); }
 if (saved && Array.isArray(saved.mobs)) {
   for (const m of saved.mobs) if (KIND[m[0]]) new Mob(m[0], OLD_LOOKS[m[1]] || m[1], m[2], m[3], m[4]);
   if (saved.player) player.pos.set(saved.player[0], saved.player[1], saved.player[2]);
 } else defaultMobs();
-if (!saved || !saved.player) player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5);
+if (!saved || !saved.player) goHome();
 
 function save() {
   try {
@@ -867,7 +990,9 @@ function updateCamera() {
     camera.lookAt(eye);
     player.model.group.visible = d > 0.9;
   }
-  sun.position.copy(camera.position).addScaledVector(sunDir, 120); sun.lookAt(camera.position);
+  sun.position.copy(camera.position).addScaledVector(sunDir, 140); sun.lookAt(camera.position);
+  sunGlow.position.copy(sun.position);
+  sky.position.copy(camera.position);
 }
 
 // ---------- Input ----------
@@ -899,9 +1024,9 @@ function updatePlayer(dt) {
   const speed = 4.3 * (player.inWater ? 0.55 : 1);
   player.vel.x = mx * speed; player.vel.z = mz * speed;
   if (len > 0.1) player.targetYaw = Math.atan2(mx, mz);
-  if (jumpHeld) { if (player.onGround) player.vel.y = 8.2; else if (player.inWater) player.vel.y = 3; }
+  if (jumpHeld) { if (player.onGround) player.vel.y = JUMP; else if (player.inWater) player.vel.y = 3; }
   stepBody(player, dt);
-  if (player.hitWall && player.onGround && len > 0.1) player.vel.y = 8.2;
+  if (player.hitWall && player.onGround && len > 0.1) player.vel.y = JUMP;
   if (firstPerson) player.targetYaw = camYaw + Math.PI;
   animate(player, dt);
 }
@@ -990,8 +1115,7 @@ function act(cx, cy) {
     const [x, y, z] = cellFrom(block, -1);
     if (y <= 0 || !inB(x, y, z)) return;
     const t = get(x, y, z); if (t === AIR || t === WATER) return;
-    const nextToWater = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => get(x + a, y + b, z + c) === WATER);
-    editBlock(x, y, z, nextToWater && y < WATER_LVL ? WATER : AIR);
+    editBlock(x, y, z, AIR);
     addCrumbs(x, y, z, t); SOUNDS.dig();
     if (t === GOLD || t === DIAMOND) {
       addSprite(wordTex(t === DIAMOND ? 'Diamond!' : 'Gold!'), new THREE.Vector3(x + 0.5, y + 1.6, z + 0.5), 1.8, 0.66, 1.8, 0.6);
@@ -1007,7 +1131,7 @@ function act(cx, cy) {
 }
 
 // ---------- UI ----------
-const SLOTS = ['hand', GRASS, DIRT, STONE, LOG, PLANKS, LEAVES, SAND, GLASS, WOOL, BRICK];
+const SLOTS = ['hand', HULL, PLATE, STEEL, STRIPE, TRUSS, SOLAR, FOIL, GLASS, LIGHT, PINK];
 let slot = 0;
 const hotbar = document.getElementById('hotbar'), label = document.getElementById('label');
 let labelTimer = 0;
@@ -1038,7 +1162,7 @@ function spawn(kind) {
   const fx_ = -Math.sin(camYaw), fz = -Math.cos(camYaw);
   let x = Math.floor(player.pos.x + fx_ * 3), z = Math.floor(player.pos.z + fz * 3);
   x = Math.max(1, Math.min(W - 2, x)); z = Math.max(1, Math.min(D - 2, z));
-  const variants = ['mint', 'farmer', 'coral', 'sunny', 'pink'];
+  const variants = ['astro', 'orange', 'astro', 'mint', 'sunny'];
   const variant = kind === 'person' ? variants[Math.floor(Math.random() * variants.length)] : null;
   SOUNDS.pop();
   if (net.amHost) doSpawn(kind, variant, x, z, player);
@@ -1046,7 +1170,10 @@ function spawn(kind) {
 }
 function doSpawn(kind, variant, x, z, by) {
   if (mobs.length >= 60) return;
-  const m = new Mob(kind, variant, x + 0.5, topY(x, z) + 0.5, z + 0.5);
+  // Stand it on the floor in front; over empty space it appears right next to you instead
+  let y = standY(x, z, Math.floor(by.pos.y) + 1);
+  if (y < 0) { x = Math.floor(by.pos.x); z = Math.floor(by.pos.z); y = Math.floor(by.pos.y); }
+  const m = new Mob(kind, variant, x + 0.5, y + 0.5, z + 0.5);
   m.faceTo(by.pos); m.yaw = m.targetYaw;
   setTimeout(() => { m.petFx(); m.petMove(by); }, 250);
 }
@@ -1061,7 +1188,7 @@ function toggleView() {
 document.getElementById('view').addEventListener('click', toggleView);
 document.getElementById('home').addEventListener('click', () => {
   ensureAudio();
-  player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5); player.vel.set(0, 0, 0); SOUNDS.pop();
+  goHome(); SOUNDS.pop();
 });
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('click', () => { ensureAudio(); soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔈'; });
@@ -1077,7 +1204,7 @@ resetBtn.addEventListener('click', () => {
   edits.clear(); baseWorld(); dirty = true;
   netEmit('reset', {});
   if (net.amHost) resetMobs();
-  player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5); player.vel.set(0, 0, 0);
+  goHome();
   save();
 });
 function resetMobs() { while (mobs.length) mobs[0].remove(); defaultMobs(); }
@@ -1165,7 +1292,7 @@ function electHost() {
 const sub = document.getElementById('sub');
 function updateWho() {
   const n = remotes.size;
-  sub.textContent = n ? `${myName} · ${n + 1} playing together` : `${myName} · dig, build & pet`;
+  sub.textContent = n ? `${myName} · ${n + 1} playing together` : `${myName} · exploring the station`;
 }
 async function initNet() {
   // Players connect directly to each other
@@ -1232,7 +1359,7 @@ function loadScript(src) {
 // Direct connections (PeerJS) between players. Everyone opening the page tries to
 // claim one well-known hub id; whoever gets it relays for the rest, and if the hub leaves the
 // others race to take over. The hub also hands newcomers the world's blocks.
-const HUB_ID = 'alysons-world-eljws-hub-v2';
+const HUB_ID = 'new-world-eljws-hub-v1';
 function makePeerRoom() {
   if (typeof window.Peer !== 'function') return null;
   const listeners = {}, peerFns = [], conns = new Map(), pres = new Map(), seen = new Map();
@@ -1385,10 +1512,18 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; tAll += dt;
   if (dirty || dirtyChunks.size) buildWorld();
   updatePlayer(dt);
+  if (player.pos.y < FLOOR - 32) {
+    goHome(); SOUNDS.pop();
+    addSprite(wordTex('Whoops!'), player.pos.clone().add(new THREE.Vector3(0, 2.4, 0)), 1.8, 0.66, 1.8, 0.5);
+  }
   updateRemotes(dt);
   if (net.amHost) {
     assignDucklings();
-    for (const m of mobs) m.update(dt);
+    for (const m of mobs) {
+      m.update(dt);
+      // Anyone who floats off into space is brought back to the hub
+      if (m.pos.y < FLOOR - 32) { m.pos.set(...roomSpot(Math.random, 'node')); m.vel.set(0, 0, 0); }
+    }
   } else for (const m of mobs) m.follow(dt);
   if (net.room) {
     netT += dt; mobT += dt;
@@ -1399,7 +1534,8 @@ function frame(now) {
     if (mobT > 0.2) { mobT = 0; if (net.amHost) netEmit('mobs', { m: serializeMobs() }); }
   }
   updateFx(dt);
-  for (const c of clouds) { c.position.x += dt * 0.6; if (c.position.x > W + 40) c.position.x = -40; }
+  // The station orbits, so Earth slowly turns underneath
+  globe.rotation.y += dt * 0.006; cloudBall.rotation.y += dt * 0.0075;
   updateCamera();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
