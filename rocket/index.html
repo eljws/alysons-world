@@ -47,7 +47,7 @@
     background: radial-gradient(ellipse at center, rgba(20, 16, 50, 0.55), rgba(0, 0, 0, 0.85));
   }
   .card {
-    width: min(460px, 100%); display: grid; gap: 12px; padding: 22px; background: var(--panel); border: 3px solid #3a4160; border-radius: 6px;
+    width: min(460px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; display: grid; gap: 12px; padding: 22px; background: var(--panel); border: 3px solid #3a4160; border-radius: 6px;
   }
   .card h1 { margin: 0; font-family: var(--pixel); font-size: clamp(22px, 6vw, 32px); line-height: 1.1; color: var(--gold); text-shadow: 3px 3px 0 #000; text-wrap: balance; }
   .card p { margin: 0; line-height: 1.5; opacity: 0.9; }
@@ -61,6 +61,11 @@
   .go:active { transform: translateY(2px); }
   #found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
   #found li.got { color: #9ff0c8; }
+  #found button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 6px 10px; width: 100%; text-align: left; cursor: pointer; }
+  #found button:hover { background: rgba(159, 240, 200, 0.18); }
+  #found button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+  .again2 { height: 48px; font: 700 16px var(--pixel); color: var(--ink); background: #2a3150; border: 3px solid #000; border-radius: 3px; cursor: pointer; }
+  .again2:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   #oops { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-family: var(--pixel); background: #000; }
 </style>
 </head>
@@ -93,8 +98,9 @@
   <div class="card">
     <h1 id="end-title">THE END</h1>
     <p id="end-sub"></p>
-    <label>Endings found</label>
+    <label id="found-label">Endings found: tap one to watch it again</label>
     <ul id="found"></ul>
+    <button type="button" class="again2" id="replay">↻ WATCH THIS ENDING AGAIN</button>
     <button type="button" class="go" id="again">FLY AGAIN 🚀</button>
   </div>
 </div>
@@ -2093,8 +2099,14 @@ function film(dt) {
   updatePuffs(dt);
 }
 function drawFound() {
+  document.getElementById('found-label').textContent = `Endings found: ${found.length} of ${ENDINGS.length}. Tap one to watch it again`;
   const ul = document.getElementById('found'); ul.textContent = '';
-  for (const e of ENDINGS) { const li = document.createElement('li'); const got = found.includes(e.id); li.className = got ? 'got' : ''; li.textContent = (got ? '✓ ' : '? ') + (got ? e.name : '???'); ul.appendChild(li); }
+  for (const e of ENDINGS) {
+    const li = document.createElement('li'), got = found.includes(e.id);
+    if (got) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '▶ ' + e.name; b.addEventListener('click', () => replay(e.id)); li.appendChild(b); li.className = 'got'; }
+    else li.textContent = '? ???';
+    ul.appendChild(li);
+  }
 }
 function finish() {
   state = 'end';
@@ -2106,14 +2118,22 @@ function finish() {
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
   setEngine(0, 1); stopPad(3);
 }
-function begin() {
+// Where each ending starts to go its own way, so a replay can jump straight there
+const replayFrom = (id) => id === 'fizzle' || id === 'mum' || id === 'mum2' ? 12 : id === 'eaten' || id === 'portal' ? BH_ORBIT + 4 : END - 1.5;
+function replay(id) {
+  begin(id);
+  const from = replayFrom(id);
+  for (const e of events) if (e.at < from) e.done = true;
+  t = from;
+}
+function begin(forceId) {
   ensureAudio();
   if (window.speechSynthesis) speechSynthesis.cancel();
   if (endScene) { scene.remove(endScene.g); endScene = null; }
   if (mumObj) { scene.remove(mumObj.g); mumObj = null; }
   if (m2) { scene.remove(m2.g); m2 = null; }
   hemi.intensity = 0.7; sunLight.intensity = 0.9; rocket.group.visible = true;
-  ending = pickEnding();
+  ending = forceId ? ENDINGS.find(e => e.id === forceId) : pickEnding();
   events = makeEvents(); t = 0; state = 'fly'; shown = '';
   rocket.stage1.visible = true; rocket.flame2.visible = false;
   rocket.tip.position.set(0, 17.8, 0); rocket.tip.rotation.set(0, 0, 0); rocket.bubble.rotation.x = Math.PI / 2 - 0.25;
@@ -2131,7 +2151,8 @@ try { nameIn.value = (localStorage.getItem('alysons-world-name') || '').slice(0,
 if (!nameIn.value) nameIn.value = NAMES[Math.floor(Math.random() * NAMES.length)];
 document.getElementById('dice').addEventListener('click', () => { nameIn.value = NAMES[Math.floor(Math.random() * NAMES.length)]; });
 document.getElementById('start-form').addEventListener('submit', (e) => { e.preventDefault(); pilot = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pilot'; begin(); });
-document.getElementById('again').addEventListener('click', begin);
+document.getElementById('again').addEventListener('click', () => begin());
+document.getElementById('replay').addEventListener('click', () => replay(ending.id));
 document.getElementById('skip').addEventListener('click', () => {
   if (state !== 'fly') return;
   const next = stops().find(s => s > t + 0.05);
