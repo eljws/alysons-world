@@ -209,7 +209,7 @@ function makeRocket() {
   const rim = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.12, 8, 32), lam('#9aa0aa')); rim.position.set(0, 9.35, 1.95); rim.rotation.x = -0.25; stage2.add(rim);
   const cabin = new THREE.PointLight(0xfff0d0, 1.4, 6); cabin.position.set(0, 10.4, 3.2); stage2.add(cabin);
   const light = new THREE.PointLight(0xff8a3a, 0, 90); light.position.y = -4; r.add(light);
-  return { group: r, stage1, stage2, flame1, flame2, astro, light };
+  return { group: r, stage1, stage2, flame1, flame2, astro, light, tip, bubble };
 }
 const rocket = makeRocket(); scene.add(rocket.group);
 function flicker(f, level, t) {
@@ -471,6 +471,10 @@ const SFX = {
   chirp() { const ns = [76, 81, 79, 84, 88]; ns.forEach((n, i) => tone('sine', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 67) / 12), 0.22, 0.14, i * 0.2)); },
   theremin() { if (!AC || !soundOn) return; const o = AC.createOscillator(), g = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); o.frequency.value = 620; l.frequency.value = 6; lg.gain.value = 30; l.connect(lg); lg.connect(o.frequency); g.gain.setValueAtTime(0.0001, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.12, AC.currentTime + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 3); o.frequency.linearRampToValueAtTime(880, AC.currentTime + 1.5); o.frequency.linearRampToValueAtTime(520, AC.currentTime + 3); o.connect(g); g.connect(master); o.start(); l.start(); o.stop(AC.currentTime + 3.1); l.stop(AC.currentTime + 3.1); },
   whale() { if (!AC || !soundOn) return; for (const [a, b, d, t0] of [[180, 420, 2.4, 0], [420, 260, 2.0, 2.2], [300, 520, 2.6, 4.4]]) tone('sine', a, b, d, 0.2, t0); },
+  sputter() { for (let i = 0; i < 10; i++) { const t0 = i * 0.27 + Math.random() * 0.1; tone('sawtooth', 70 + Math.random() * 50, 30, 0.14, 0.45, t0); tone('square', 900 + Math.random() * 600, 200, 0.05, 0.08, t0); } },
+  boing() { tone('sine', 280, 950, 0.35, 0.3); tone('sine', 950, 500, 0.3, 0.15, 0.35); },
+  wahwah() { [[233, 220, 0.45, 0], [220, 207, 0.45, 0.55], [207, 196, 0.45, 1.1], [196, 160, 1.4, 1.65]].forEach(([a, b, d, t0]) => { tone('sawtooth', a, b, d, 0.12, t0); tone('triangle', a, b, d, 0.12, t0); }); },
+  burp() { tone('sawtooth', 95, 55, 0.9, 0.55); tone('square', 70, 45, 0.9, 0.2); burst(0.8, 0.5, 220, 'lowpass'); },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
@@ -489,6 +493,7 @@ const capEl = document.getElementById('caption'), bigEl = document.getElementByI
 let capTimer = 0;
 function caption(text, secs) { capEl.textContent = text; capEl.style.opacity = 1; clearTimeout(capTimer); capTimer = setTimeout(() => { capEl.style.opacity = 0; }, (secs || 4) * 1000); }
 function big(text) { bigEl.textContent = text; bigEl.style.opacity = text ? 1 : 0; }
+function setFade(o) { fadeEl.style.transition = 'opacity .8s'; fadeEl.style.background = '#000'; fadeEl.style.opacity = o; }
 function flash(color, ms) { fadeEl.style.background = color || '#fff'; fadeEl.style.transition = 'none'; fadeEl.style.opacity = 1; requestAnimationFrame(() => { fadeEl.style.transition = `opacity ${ms || 500}ms`; fadeEl.style.opacity = 0; }); }
 
 // ---------- The five endings ----------
@@ -499,6 +504,8 @@ const ENDINGS = [
   { id: 'home', name: 'Home, 50 Years Later' },
   { id: 'whale', name: 'The Space Whale' },
   { id: 'rainbow', name: 'The Rainbow Galaxy' },
+  { id: 'fizzle', name: 'Engine Trouble' },
+  { id: 'eaten', name: 'Eaten by the Black Hole' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -637,6 +644,9 @@ function updateEnding(E, lt, dt) {
 // ---------- The film: everything is worked out from the time, so skipping ahead just works ----------
 const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_OUT = 72, END = 80, FIN = 110;
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
+const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86;
+const stops = () => ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const finT = () => ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -661,7 +671,35 @@ function makeEvents() {
     [END - 0.4, () => { flash('#fff', 1400); stopPad(2); }],
   ];
   for (let i = 10; i >= 1; i--) ev.push([LIFTOFF - i, () => { big(String(i)); SFX.beep(); speak(String(i)); }]);
-  return ev.sort((a, b) => a[0] - b[0]).map(([at, fn]) => ({ at, fn, done: false }));
+  let list = ev;
+  if (ending.id === 'fizzle') {
+    // The engine sputters at ignition and the launch is called off
+    list = ev.filter(([at]) => at <= 13 || (at > 13 && at <= LIFTOFF - 3));
+    list.push(
+      [14.3, () => { caption("Uh oh... that doesn't sound right.", 3); SFX.sputter(); }],
+      [16.5, () => { big('ABORT!'); caption('ABORT! ABORT!', 3); speak('Abort! Abort!'); }],
+      [17.5, () => { SFX.boom(); SFX.boing(); }],
+      [LIFTOFF, () => { big(''); caption('The engine broke!', 4); speak('We have an engine failure.'); }],
+      [21.5, () => SFX.wahwah()],
+      [23, () => caption('The rocket is not going anywhere today.', 4.5)],
+      [28, () => caption(`${pilot} climbs out and waves.`, 4.5)],
+      [33, () => { caption('Maybe next time! 🔧', 5); speak('Maybe next time!'); }],
+    );
+  } else if (ending.id === 'eaten') {
+    // No slingshot: the black hole pulls the rocket in
+    list = ev.filter(([at]) => at < BH_ORBIT + 9.5);
+    list.push(
+      [EAT_IN - 2, () => { caption("Uh oh... it's pulling us in!", 4); speak('It is pulling us in!'); padChord([38, 45, 50, 53], 0.3, 1.5); }],
+      [EAT_IN + 2, () => caption("The engines aren't strong enough!", 3.5)],
+      [EAT_IN + 5, () => caption('Getting stretched like spaghetti! 🍝', 4)],
+      [EAT_GONE, () => { stopPad(1); setFade(1); caption('', 0.1); }],
+      [EAT_GONE + 1.5, () => { big('GULP!'); }],
+      [EAT_GONE + 3, () => { big(''); caption('The black hole ate you!', 4); speak('The black hole ate you!'); }],
+      [EAT_GONE + 6.5, () => { big('BURP!'); SFX.burp(); }],
+      [EAT_GONE + 8.5, () => big('')],
+    );
+  }
+  return list.sort((a, b) => a[0] - b[0]).map(([at, fn]) => ({ at, fn, done: false }));
 }
 let state = 'start', t = 0, lastNow = 0, shake = 0;
 const hudLines = (alt, speed, extra) => `MISSION CLOCK  ${t < LIFTOFF ? 'T-' : 'T+'}${String(Math.floor(Math.abs(t - LIFTOFF))).padStart(2, '0')}s\nALTITUDE       ${alt}\nSPEED          ${speed}${extra ? '\n' + extra : ''}`;
@@ -685,22 +723,36 @@ function film(dt) {
   let engine = 0, dull = 0;
   shake = 0;
   rocket.astro.arms[1].rotation.z = 0; rocket.astro.arms[1].rotation.x = 0;
-  if (t < SPACE) {
+  const fizz = ending.id === 'fizzle', eaten = ending.id === 'eaten';
+  if (fizz && t >= FIZZ_END) { if (state === 'fly') finish(); }
+  else if (t < SPACE || fizz) {
     scenery('pad');
     R.visible = true; R.scale.setScalar(1); R.quaternion.identity();
-    const y = rocketY(t);
+    const y = fizz ? 0 : rocketY(t);
     R.position.set(0, y + 0.8, 0);
+    if (fizz) {
+      // a wobble after the bang, the nose cone popping off, and the pilot climbing out
+      const w = t > 17.5 ? Math.sin((t - 17.5) * 9) * 0.05 * Math.exp(-(t - 17.5) * 0.8) : 0;
+      R.rotation.set(w, 0, w * 0.6);
+      const k = Math.max(0, t - 17.5), ty = 17.8 + 16 * k - 9 * k * k;
+      rocket.tip.position.set(k * 2.5, Math.max(-12.6, ty), k * 1.2); rocket.tip.rotation.set(k * 5, 0, k * 3);
+      rocket.bubble.rotation.x = Math.PI / 2 - 0.25 - 1.3 * smooth(seg(t, 26, 28));
+      rocket.astro.group.position.y = 8.9 + 1.1 * smooth(seg(t, 27.5, 29.5));
+      if (t > 29) { rocket.astro.arms[1].rotation.z = 2.6 + Math.sin(t * 9) * 0.35; rocket.astro.arms[0].rotation.z = -0.3; }
+    }
     arm.rotation.y = -smooth(seg(t, 9.5, 13)) * 1.3;
     engine = t < 13 ? 0 : t < LIFTOFF ? lerp(0.25, 0.85, smooth(seg(t, 13, LIFTOFF))) : 1;
+    if (fizz) engine = t < 13 ? 0 : t < 16.5 ? (Math.sin(t * 23) > 0.2 ? 0.25 + Math.random() * 0.3 : 0.02) : 0;
     if (t > SEP && t < SEP + 1.2) engine = 0;
     // stage one falls away, tumbling
-    if (t > SEP) {
+    if (t > SEP && !fizz) {
       const k = t - SEP;
       rocket.stage1.position.set(k * 1.5, -(rocketY(t) - rocketY(SEP)) + 30 * k - 6 * k * k, k * 0.8);
       rocket.stage1.rotation.set(k * 0.6, 0, k * 0.4);
     } else { rocket.stage1.position.set(0, 0, 0); rocket.stage1.rotation.set(0, 0, 0); }
-    flicker(rocket.flame1, t > SEP ? 0 : engine, t);
-    flicker(rocket.flame2, t > SEP + 1.2 ? 1 : 0, t);
+    flicker(rocket.flame1, t > SEP && !fizz ? 0 : engine, t);
+    flicker(rocket.flame2, t > SEP + 1.2 && !fizz ? 1 : 0, t);
+    if (fizz && t > 14 && t < 34 && Math.random() < dt * 14) puff(V((Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3), V((Math.random() - 0.5) * 2, 3 + Math.random() * 3, (Math.random() - 0.5) * 2), 2.5, 2.5, 5, t > 17.5 ? 0x2a2a2a : 0x555555);
     rocket.light.intensity = engine * 3.5;
     // the sky darkens as the rocket climbs
     const k = smooth(y / 520);
@@ -723,13 +775,18 @@ function film(dt) {
     }
     else if (t < 13) { camera.position.set(26, 7, 36); camera.lookAt(-2, 17, 0); }
     else if (t < LIFTOFF) { camera.position.set(38, 3, 48); camera.lookAt(0, 13, 0); shake = smooth(seg(t, 15, LIFTOFF)) * 0.35; }
+    else if (fizz) {
+      if (t < 23) { camera.position.set(38, 3, 48); camera.lookAt(0, 13, 0); shake = t < 18.5 ? 0.25 : 0; }
+      else if (t < 34) { const hd = V(0, 22.7 + rocket.astro.group.position.y - 8.9, 1.9); camera.position.set(1.2, 24, 8.5); camera.lookAt(hd); }
+      else { camera.position.set(lerp(30, 60, seg(t, 34, 38)), 10, lerp(40, 75, seg(t, 34, 38))); camera.lookAt(0, 14, 0); }
+    }
     else if (t < 24) { camera.position.set(14, 2, 20); camera.lookAt(0, y + 16, 0); shake = 0.5 * (1 - seg(t, LIFTOFF, 24)) + 0.15; }
     else if (t < SEP - 0.5) { camera.position.set(16, y + 4, 22); camera.lookAt(0, y + 14, 0); shake = 0.12; }
     else { camera.position.set(28, y + 34, 28); camera.lookAt(0, y + 6, 0); shake = 0.06; }
     if (t > 9 && t < SEP) rocket.astro.head.rotation.y = Math.sin(t * 2) * 0.2;
     dull = smooth(y / 450);
-    const speed = t < LIFTOFF ? 0 : Math.round(4.2 * (t - LIFTOFF) * 3.6 * 10);
-    hudEl.textContent = hudLines(`${(y * 0.1).toFixed(1)} km`, `${speed} km/h`, t > SEP ? 'STAGE 1        SEPARATED' : '');
+    const speed = t < LIFTOFF || fizz ? 0 : Math.round(4.2 * (t - LIFTOFF) * 3.6 * 10);
+    hudEl.textContent = hudLines(`${(y * 0.1).toFixed(1)} km`, `${speed} km/h`, fizz && t > 14.3 ? 'ENGINE         FAULT!' : t > SEP ? 'STAGE 1        SEPARATED' : '');
   } else if (t < BH) {
     scenery('space');
     const lt = t - SPACE;
@@ -759,7 +816,7 @@ function film(dt) {
     }
     if (t < WARP) warp.l.visible = false;
     hudEl.textContent = hudLines(`${Math.round(160 + lt * 900)} km`, t >= WARP ? 'HYPERDRIVE' : `${Math.round(28000 + lt * 1500)} km/h`);
-  } else if (t < END) {
+  } else if (t < END || (eaten && t < EAT_END)) {
     scenery('bh'); warp.l.visible = false;
     const lt = t - BH;
     R.visible = true; R.scale.setScalar(0.012); rocket.stage1.visible = false;
@@ -777,6 +834,26 @@ function film(dt) {
       const k = t < BH_OUT ? 0 : smooth(seg(t, BH_OUT, END)), u = (t - BH_ORBIT) / (BH_OUT - BH_ORBIT);
       const phi = 0.65 + u * Math.PI * 2.1 + k * 1.2, r = 4.6 + k * k * 30;
       rp = V(r * Math.sin(phi), 1.1 + k * 3, r * Math.cos(phi));
+      if (eaten && t > EAT_IN) {
+        // spiralling in, faster and faster, stretched like spaghetti
+        const e = smooth(seg(t, EAT_IN, EAT_GONE)), p0 = 0.65 + ((EAT_IN - BH_ORBIT) / (BH_OUT - BH_ORBIT)) * Math.PI * 2.1;
+        const ph = p0 + (t - EAT_IN) * (0.6 + e * 2.5), rr = lerp(4.6, 0.92, e);
+        rp = V(rr * Math.sin(ph), lerp(1.1, 0.05, e), rr * Math.cos(ph));
+        const tg = V(Math.cos(ph), 0, -Math.sin(ph)), rd = V(Math.sin(ph), 0, Math.cos(ph));
+        R.position.copy(rp); R.quaternion.setFromUnitVectors(V(0, 1, 0), tg.clone().addScaledVector(rd, -0.6 * e).normalize());
+        R.scale.set(0.012 * (1 - 0.65 * e), 0.012 * (1 + 5 * e), 0.012 * (1 - 0.65 * e));
+        R.visible = t < EAT_GONE;
+        camera.position.set(Math.sin(p0 + 0.5) * lerp(7, 9, e), lerp(2.2, 3.2, e), Math.cos(p0 + 0.5) * lerp(7, 9, e)); camera.lookAt(rp.clone().multiplyScalar(0.5));
+        shake = 0.02 * e;
+        flicker(rocket.flame2, 1 - e, t);
+        hudEl.textContent = t < EAT_GONE ? hudLines('—', 'FALLING IN!', `BLACK HOLE     ${(rr * 1.2).toFixed(1)} million km\nTIME SLOWS     x${e > 0.9 ? '∞' : Math.round(17 + e * 400)}`) : '';
+        setEngine(t < EAT_GONE ? 0.6 * (1 - e) : 0, 1);
+        if (bh.visible) { camera.updateMatrixWorld(); bhMat.uniforms.camPos.value.copy(camera.position); bhMat.uniforms.camWorld.value.copy(camera.matrixWorld); bhMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); }
+        if (shake > 0) camera.position.add(V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
+        skyDome.position.copy(camera.position); updatePuffs(dt);
+        if (t >= EAT_END - 0.05 && state === 'fly') finish();
+        return;
+      }
       const tang = V(Math.cos(phi), 0, -Math.sin(phi)), rad = V(Math.sin(phi), 0, Math.cos(phi));
       dir = tang.clone().addScaledVector(rad, k * 0.8).normalize();
       const camAt = t < BH_OUT + 2 ? rp.clone().addScaledVector(tang, -1.0).addScaledVector(rad, 0.7).add(V(0, 0.45, 0)) : V(Math.sin(phi - 0.9) * 9, 2.2, Math.cos(phi - 0.9) * 9);
@@ -785,11 +862,11 @@ function film(dt) {
       shake = 0.004 * (1 - k);
       engine = t < BH_OUT ? 0.55 : 1;
     }
-    R.position.copy(rp); R.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
+    R.position.copy(rp); R.quaternion.setFromUnitVectors(V(0, 1, 0), dir); R.scale.setScalar(0.012);
     bhLight.intensity = 2.2;
     const dist = rp.length();
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
-  } else if (t < FIN) {
+  } else if (t < FIN && !eaten) {
     if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { caption(text, 5); speak(text); }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else SFX[s](); }, done: t > END + a })); }
     scenery('end');
     const lt = t - END;
@@ -817,7 +894,7 @@ function drawFound() {
 function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
-  document.getElementById('end-title').textContent = 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -830,6 +907,9 @@ function begin() {
   ending = pickEnding();
   events = makeEvents(); t = 0; state = 'fly'; shown = '';
   rocket.stage1.visible = true; rocket.flame2.visible = false;
+  rocket.tip.position.set(0, 17.8, 0); rocket.tip.rotation.set(0, 0, 0); rocket.bubble.rotation.x = Math.PI / 2 - 0.25;
+  rocket.astro.group.position.y = 8.9; rocket.astro.arms[0].rotation.z = 0; rocket.group.rotation.set(0, 0, 0);
+  fadeEl.style.transition = 'none'; fadeEl.style.opacity = 0;
   for (const p of puffs) p.s.visible = false;
   document.getElementById('start').hidden = true; document.getElementById('end').hidden = true; document.getElementById('ctrls').hidden = false;
   big(''); capEl.style.opacity = 0;
@@ -845,9 +925,9 @@ document.getElementById('start-form').addEventListener('submit', (e) => { e.prev
 document.getElementById('again').addEventListener('click', begin);
 document.getElementById('skip').addEventListener('click', () => {
   if (state !== 'fly') return;
-  const next = STOPS.find(s => s > t + 0.05);
+  const next = stops().find(s => s > t + 0.05);
   if (window.speechSynthesis) speechSynthesis.cancel();
-  if (next === undefined) { t = FIN; return; }
+  if (next === undefined) { t = finT(); return; }
   for (const e of events) if (e.at < next - 0.01) e.done = true;
   t = next; big('');
   if (next > LIFTOFF + 2.5) big('');
