@@ -10,7 +10,7 @@ Blocky 3D worlds you can play in the browser, on a computer, phone or tablet. Wa
 | 🚀 **New World** | https://eljws.github.io/alysons-world/new-world/ | A space station above Earth, with low gravity and a treasure asteroid |
 | 🧟 **Zombie Town** | https://eljws.github.io/alysons-world/zombies/ | A ruined town at dusk: hide in the camp and bonk the zombies |
 | 🌊 **Splash Park** | https://eljws.github.io/alysons-world/waterslide/ | A water park with 12 slides (two that fire you into space, a unicorn rainbow slide and Slide Land's six long slides over rainbow arches), lifeguards, a snack bar, a splash pad, a lazy river and wedding music while you slide |
-| 🕳️ **Rocket to the Black Hole** | https://eljws.github.io/alysons-world/rocket/ | A short film: countdown and launch, a trip past a black hole, and one of ten random endings (the engine breaking, the black hole eating you, a planet that turns you into a baby, dino friends, and mum flying in with your failed test) |
+| 🕳️ **Rocket to the Black Hole** | https://eljws.github.io/alysons-world/rocket/ | A short film: countdown and launch, a trip past a black hole, and one of eleven random endings (the engine breaking, the black hole eating you, a planet that turns you into a baby, dino friends, mum flying in with your failed test, and meeting the Singularity) |
 
 Each world saves on its own, so playing one never changes another.
 

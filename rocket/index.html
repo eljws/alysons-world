@@ -483,6 +483,8 @@ const SFX = {
   sparkle() { for (let i = 0; i < 8; i++) tone('sine', 1500 + Math.random() * 1500, 2600, 0.12, 0.07, i * 0.12); },
   jet() { burst(2.5, 0.3, 1800); tone('sawtooth', 200, 420, 2.5, 0.05); },
   powerdown() { tone('sawtooth', 300, 40, 1.6, 0.18); tone('sine', 120, 30, 1.6, 0.3); },
+  ping() { tone('sine', 1760, 1760, 1.4, 0.1); tone('sine', 2637, 2637, 1.0, 0.05, 0.05); },
+  glitch() { for (let i = 0; i < 4; i++) tone('square', 200 + Math.random() * 2000, 100 + Math.random() * 400, 0.05, 0.08, i * 0.07); burst(0.25, 0.3, 3500, 'highpass'); },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
@@ -498,7 +500,16 @@ function speak(text, pitch) {
 
 // ---------- On-screen text ----------
 const capEl = document.getElementById('caption'), bigEl = document.getElementById('big'), hudEl = document.getElementById('hud'), fadeEl = document.getElementById('fade');
-let capTimer = 0;
+let capTimer = 0, typeTimer = 0;
+function typeCaption(text) {
+  clearInterval(typeTimer); clearTimeout(capTimer);
+  let i = 0; capEl.style.opacity = 1; capEl.textContent = '';
+  typeTimer = setInterval(() => {
+    capEl.textContent = text.slice(0, ++i);
+    if (i >= text.length) { clearInterval(typeTimer); capTimer = setTimeout(() => { capEl.style.opacity = 0; }, 3500); }
+  }, 40);
+}
+let glitchT = 0;
 function caption(text, secs) { capEl.textContent = text; capEl.style.opacity = 1; clearTimeout(capTimer); capTimer = setTimeout(() => { capEl.style.opacity = 0; }, (secs || 4) * 1000); }
 function big(text) { bigEl.textContent = text; bigEl.style.opacity = text ? 1 : 0; }
 function setFade(o) { fadeEl.style.transition = 'opacity .8s'; fadeEl.style.background = '#000'; fadeEl.style.opacity = o; }
@@ -517,6 +528,7 @@ const ENDINGS = [
   { id: 'baby', name: 'The Baby Planet' },
   { id: 'dino', name: 'Dino Friends' },
   { id: 'mum', name: 'Mum Stops the Launch' },
+  { id: 'singularity', name: 'The Singularity' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -744,6 +756,40 @@ function buildEnding(id) {
     E.chicks = ['#c8742c', '#e0a050', '#9a5a2a', '#d88a3a', '#b8682a'].map((c, i) => { const ch = makeDinoChicken(c); ch.g.scale.setScalar(1.1); g.add(ch.g); ch.a = i * 1.3; ch.r = 2.5 + i * 0.7; return ch; });
     E.lines = [[0.5, 'A warm jungle planet with a smoking volcano...'], [6, 'The rocket lands with a thump.'], [10, 'Someone is coming! A girl with brown hair and brown eyes!'], [15, 'She has a unicorn... and a dinosaur!'], [20, 'And those are... dinosaur chickens! 🐔🦖'], [24.5, `"Welcome, ${pilot}! Do you want to play?" 🦄`]];
     E.sfx = [[0.5, 'pad'], [12, 'neigh'], [16, 'roar'], [20, 'cluck'], [21.5, 'cluck'], [23, 'cluck'], [25, 'fanfare'], [27, 'neigh']];
+  } else if (id === 'singularity') {
+    // Our own cosmic being: crystal shells turning around a blazing core, rings of glowing symbols, beams of light
+    for (const [c, x, y, z, sz] of [['rgba(120,80,255,0.5)', -1800, 500, 2500, 3200], ['rgba(40,200,255,0.4)', 2200, -300, 3200, 2800]]) { const n = glowSprite(c, 'rgba(20,10,60,0.15)', sz); n.position.set(x, y, z); g.add(n); }
+    const S = new THREE.Group(); S.position.set(0, 0, 0); g.add(S); E.S = S;
+    E.core = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 24), new THREE.MeshBasicMaterial({ color: 0xf4eaff })); S.add(E.core);
+    E.halo = glowSprite('rgba(255,250,255,1)', 'rgba(170,120,255,0.55)', 90); S.add(E.halo);
+    E.halo2 = glowSprite('rgba(200,240,255,0.6)', 'rgba(60,160,255,0.2)', 260); S.add(E.halo2);
+    const wire = (geo, c, o) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false }));
+    E.shell1 = wire(new THREE.IcosahedronGeometry(26, 1), 0x8ad8ff, 0.7); S.add(E.shell1);
+    E.shell2 = wire(new THREE.DodecahedronGeometry(38, 0), 0xc08aff, 0.55); S.add(E.shell2);
+    E.shell3 = wire(new THREE.OctahedronGeometry(16, 0), 0xffffff, 0.8); S.add(E.shell3);
+    E.rings = [];
+    for (let i = 0; i < 3; i++) {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(52 + i * 10, 0.35, 8, 120), new THREE.MeshBasicMaterial({ color: [0x7ad0ff, 0xd09aff, 0xffffff][i], transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+      r.rotation.set(Math.PI / 2 + i * 0.5, i * 0.8, 0); S.add(r); E.rings.push(r);
+      const n = 220, pos = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; pos.set([Math.cos(a) * (52 + i * 10), Math.sin(a) * (52 + i * 10), (Math.random() - 0.5) * 2], k * 3); }
+      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      r.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
+    }
+    E.beams = new THREE.Group(); S.add(E.beams);
+    for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 3, 700, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfa8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); b.position.y = 350; const holder = new THREE.Group(); holder.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0); holder.add(b); E.beams.add(holder); }
+    // the new universe bursting out at the end
+    const n = 4000, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), R = rng(77);
+    E.dirs = [];
+    for (let i = 0; i < n; i++) { const u = R() * 2 - 1, a = R() * Math.PI * 2, rr = Math.sqrt(1 - u * u); E.dirs.push([Math.cos(a) * rr * (0.3 + R()), u * (0.3 + R()), Math.sin(a) * rr * (0.3 + R())]); const c = new THREE.Color().setHSL(R(), 0.9, 0.65); col.set([c.r, c.g, c.b], i * 3); }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    E.bang = new THREE.Points(bg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); E.bang.visible = false; E.bang.frustumCulled = false; g.add(E.bang);
+    E.lines = [[1, 'Something vast is waiting beyond the black hole...'], [6, 'TRAVELLER. YOU HAVE CROSSED THE EDGE OF TIME.'], [11.5, 'I AM THE SINGULARITY. EVERY STAR, ALL AT ONCE.'], [17, `${pilot.toUpperCase()}... YOU ARE THE FIRST TO REACH ME.`], [22, 'THE UNIVERSE IS ENDING. LET US BEGIN IT AGAIN.'], [27.2, 'A brand-new universe is born! 🌌']];
+    E.sfx = [[0.5, 'deep'], [25.6, 'boom'], [27, 'fanfare']];
+    E.say = (text) => {
+      if (text !== text.toUpperCase()) { caption(text, 4.5); speak(text); return; }
+      typeCaption(text); speak(text, 0.5); SFX.ping(); SFX.glitch(); glitchT = 0.6;
+    };
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
     E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
@@ -846,6 +892,35 @@ function updateEnding(E, lt, dt) {
       else if (lt < 24) { camera.position.set(13, 2.4, 19); camera.lookAt(5, 0.6, 9); }
       else { camera.position.set(lerp(18, 24, seg(lt, 24, 30)), 6, lerp(24, 30, seg(lt, 24, 30))); camera.lookAt(2, 3, 4); }
     }
+  } else if (E.id === 'singularity') {
+    const pulse = 1 + Math.sin(lt * 2.2) * 0.06, grow = smooth(seg(lt, 23, 26));
+    E.core.scale.setScalar(pulse * (1 + grow * 4)); E.halo.scale.setScalar(90 * pulse * (1 + grow * 6)); E.halo2.scale.setScalar(260 * (1 + grow * 3));
+    E.shell1.rotation.set(lt * 0.21, lt * 0.33, 0); E.shell2.rotation.set(-lt * 0.12, lt * 0.17, lt * 0.08); E.shell3.rotation.set(lt * 0.5, -lt * 0.4, 0);
+    E.rings.forEach((r, i) => { r.rotation.z += dt * (0.25 + i * 0.12) * (i % 2 ? -1 : 1); });
+    E.beams.rotation.y += dt * 0.1; E.beams.rotation.x += dt * 0.04;
+    E.S.visible = lt < 26;
+    // the rocket drifts up to it, then gets drawn into the light
+    const near = smooth(seg(lt, 0, 12)), pull = smooth(seg(lt, 21, 26));
+    R.position.set(lerp(40, 10, near) * (1 - pull), lerp(10, 4, near) * (1 - pull), lerp(-420, -110, near) * (1 - pull));
+    R.quaternion.setFromUnitVectors(V(0, 1, 0), R.position.clone().multiplyScalar(-1).normalize());
+    R.visible = lt < 25.5;
+    if (lt < 12) { camera.position.copy(R.position).add(V(14, 8, -40)); camera.lookAt(0, 0, 0); }
+    else if (lt < 21) { const a = (lt - 12) * 0.07; camera.position.set(Math.sin(a) * 60 + 60, 25, -150 + Math.cos(a) * 20); camera.lookAt(R.position.clone().lerp(V(0, 0, 0), 0.6)); }
+    else { camera.position.set(50, 20, -170); camera.lookAt(0, 0, 0); }
+    // a burst of new stars and galaxies
+    if (lt > 25.6) {
+      E.bang.visible = true;
+      const k = (lt - 25.6), p = E.bang.geometry.attributes.position;
+      E.dirs.forEach((d, i) => p.setXYZ(i, d[0] * k * 140, d[1] * k * 140, d[2] * k * 140));
+      p.needsUpdate = true; E.bang.material.opacity = Math.max(0, 1 - k / 6);
+      camera.position.set(0, 30, -260); camera.lookAt(0, 0, 0);
+    }
+    if (Math.abs(lt - 25.6) < dt) flash('#fff', 1600);
+    // the screen glitches whenever it speaks
+    glitchT -= dt;
+    canvas.style.filter = glitchT > 0 && Math.random() < 0.6 ? `hue-rotate(${Math.floor(Math.random() * 360)}deg) contrast(1.5) saturate(2)` : '';
+    canvas.style.transform = glitchT > 0 && Math.random() < 0.3 ? `translateX(${(Math.random() - 0.5) * 14}px)` : '';
+    hudEl.textContent = lt < 25 ? `SIGNAL         ${'▮'.repeat(1 + Math.floor((lt * 3) % 8))}\nORIGIN         UNKNOWN` : '';
   } else if (E.id === 'whale') {
     const w = E.whale.g, k = seg(lt, 4, 30);
     w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
@@ -1131,7 +1206,7 @@ function film(dt) {
     const dist = rp.length();
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
   } else if (t < FIN && !eaten) {
-    if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { caption(text, 5); speak(text); }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else SFX[s](); }, done: t > END + a })); }
+    if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else SFX[s](); }, done: t > END + a })); }
     scenery('end');
     const lt = t - END;
     R.visible = true; R.scale.setScalar(ending.id === 'aliens' ? 0.25 : ending.id === 'whale' ? 0.35 : 1); rocket.stage1.visible = false;
@@ -1158,7 +1233,8 @@ function drawFound() {
 function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
-  document.getElementById('end-title').textContent = ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  canvas.style.filter = ''; canvas.style.transform = '';
+  document.getElementById('end-title').textContent = ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -1174,7 +1250,7 @@ function begin() {
   rocket.stage1.visible = true; rocket.flame2.visible = false;
   rocket.tip.position.set(0, 17.8, 0); rocket.tip.rotation.set(0, 0, 0); rocket.bubble.rotation.x = Math.PI / 2 - 0.25;
   rocket.astro.group.position.y = 8.9; rocket.astro.arms[0].rotation.z = 0; rocket.group.rotation.set(0, 0, 0); rocket.astro.group.visible = true;
-  fadeEl.style.transition = 'none'; fadeEl.style.opacity = 0;
+  fadeEl.style.transition = 'none'; fadeEl.style.opacity = 0; canvas.style.filter = ''; canvas.style.transform = '';
   for (const p of puffs) p.s.visible = false;
   document.getElementById('start').hidden = true; document.getElementById('end').hidden = true; document.getElementById('ctrls').hidden = false;
   big(''); capEl.style.opacity = 0;
