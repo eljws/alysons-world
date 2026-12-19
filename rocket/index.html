@@ -564,6 +564,12 @@ const ENDINGS = [
   { id: 'clones', name: 'The Clone Keeper' },
   { id: 'worm', name: 'The Sandworm' },
   { id: 'portal', name: 'Through the Black Hole' },
+  { id: 'dragon', name: 'The Space Dragon' },
+  { id: 'icecream', name: 'The Ice-Cream Planet' },
+  { id: 'school', name: 'Show and Tell' },
+  { id: 'robot', name: 'The Robot Who Needed Help' },
+  { id: 'loop', name: 'Tiny Time Loop' },
+  { id: 'grandma', name: "Grandma's Planet" },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -948,6 +954,46 @@ function landingWorld(g, top, bottom, groundCol) {
   g.add(new THREE.AmbientLight(0xffffff, 0.55));
   const front = new THREE.DirectionalLight(0xfff4e6, 0.75); front.position.set(0.5, 0.8, 1); g.add(front);
   return sky;
+}
+function makeDragon() {
+  const g = new THREE.Group(), segs = [];
+  for (let i = 0; i < 26; i++) {
+    const r = Math.max(1.6, 6 - i * 0.17);
+    const sg = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshLambertMaterial({ color: 0x3a3aa8, emissive: 0x1a1260 }));
+    g.add(sg); segs.push(sg);
+    if (i % 2 === 0) { const st = glowSprite('rgba(255,255,255,1)', 'rgba(180,200,255,0.4)', r * 0.9); st.position.set(0, r * 0.8, 0); sg.add(st); }
+  }
+  const head = segs[0];
+  for (const s2 of [-1, 1]) { const eye = glowSprite('rgba(255,240,120,1)', 'rgba(255,180,40,0.5)', 3.2); eye.position.set(s2 * 3, 2.2, 4); head.add(eye); const horn = new THREE.Mesh(new THREE.ConeGeometry(0.8, 4.5, 8), lam('#ffd84a')); horn.position.set(s2 * 2.5, 5, -1); horn.rotation.x = -0.5; head.add(horn); }
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 5), new THREE.MeshLambertMaterial({ color: 0x3a3aa8, emissive: 0x1a1260 })); snout.position.set(0, -0.5, 6); head.add(snout);
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1, 5), lam('#2a2a80')); jaw.position.set(0, -2.4, 5.6); head.add(jaw);
+  const wings = [];
+  for (const s2 of [-1, 1]) {
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(s2 * 26, 10); sh.lineTo(s2 * 20, -4); sh.lineTo(s2 * 10, -2); sh.lineTo(0, 0);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: 0x8a6aff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    wing.rotation.x = -Math.PI / 2; const wp = new THREE.Group(); wp.add(wing); segs[5].add(wp); wings.push(wp);
+  }
+  return { g, segs, head, jaw, wings };
+}
+function makeRobot() {
+  const g = new THREE.Group();
+  box(g, 1.2, 1.2, 0.9, '#e8eef4', 0, 1.1, 0); box(g, 0.9, 0.3, 0.05, '#3ad8ff', 0, 1.3, 0.46);
+  for (const s2 of [-1, 1]) { box(g, 0.3, 0.5, 0.3, '#9aa4b4', s2 * 0.3, 0.25, 0); }
+  const arms = []; for (const s2 of [-1, 1]) { const a = grp(g, s2 * 0.75, 1.5, 0); box(a, 0.22, 0.8, 0.22, '#9aa4b4', 0, -0.35, 0); arms.push(a); }
+  const head = grp(g, 0, 1.9, 0); box(head, 1.0, 0.8, 0.8, '#e8eef4', 0, 0.4, 0);
+  const fc = document.createElement('canvas'); fc.width = 64; fc.height = 48; const faceTex = new THREE.CanvasTexture(fc);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ map: faceTex })); face.position.set(0, 0.4, 0.41); head.add(face);
+  box(head, 0.05, 0.4, 0.05, '#9aa4b4', 0, 1.0, 0); const bulb = glowSprite('rgba(255,90,90,1)', 'rgba(255,40,40,0.4)', 0.5); bulb.position.y = 1.25; head.add(bulb);
+  const drawFace = (happy) => { const x = fc.getContext('2d'); x.fillStyle = '#0a1a2a'; x.fillRect(0, 0, 64, 48); x.fillStyle = '#5af0ff'; x.fillRect(14, 12, 10, 10); x.fillRect(40, 12, 10, 10); x.fillRect(18, 32, 28, 4); if (happy) { x.fillRect(16, 28, 4, 4); x.fillRect(44, 28, 4, 4); } else { x.fillRect(16, 36, 4, 4); x.fillRect(44, 36, 4, 4); } faceTex.needsUpdate = true; };
+  drawFace(false);
+  return { g, arms, head, bulb, drawFace };
+}
+function land(E, R, lt, baseY, dust) {
+  const ry = lerp(150, baseY, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
+  R.position.set(0, ry, 0); R.quaternion.identity(); R.scale.setScalar(1);
+  flicker(rocket.flame2, lt < 8.2 ? 0.8 : 0, t); rocket.astro.group.visible = lt < 9.5;
+  if (lt > 7.4 && lt < 9 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(Math.cos(a) * 2, baseY + 11.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, dust); }
+  return ry;
 }
 function buildEnding(id) {
   const g = new THREE.Group(); scene.add(g);
@@ -1379,6 +1425,117 @@ function buildEnding(id) {
     ];
     E.sfx = [[0.3, 'whoosh'], [6, 'boom'], [6.5, 'shimmer'], [8, () => padChord([55, 62, 66, 71], 0.18, 2)], [16, 'shimmer'], [21.5, 'cheer'], [26.5, 'giggle'], [28.5, 'giggle'], [31, 'cheer'], [33, 'giggle'], [35.3, () => padChord([45, 52, 57, 61, 64], 0.24, 3)], [35.5, 'shimmer'], [41.4, 'spicy'], [41.9, 'sob'], [43, 'yum'], [44.2, 'printer'], [46.2, 'piano'], [48.3, 'cheer'], [49.3, 'giggle'], [50.4, 'ring'], [51.6, 'cheer'], [53, 'knock'], [54, 'giggle'], [56.7, 'fanfare']];
     E.say = (text) => { caption(text, text.startsWith('"') ? 2 : 4.8); speak(text.replace(/"/g, ''), text.startsWith('"') ? 1.4 : 0.9); };
+  } else if (id === 'dragon') {
+    const neb = glowSprite('rgba(140,90,255,0.45)', 'rgba(40,20,120,0.2)', 3500); neb.position.set(1500, 400, -5000); g.add(neb);
+    E.D = makeDragon(); g.add(E.D.g);
+    E.uni = makeUnicorn(); E.uni.g.scale.setScalar(2.2); g.add(E.uni.g);
+    E.trail = []; for (let i = 0; i < 18; i++) { const tr = glowSprite(['rgba(255,80,80,0.8)', 'rgba(255,170,60,0.8)', 'rgba(255,230,80,0.8)', 'rgba(90,220,120,0.8)', 'rgba(80,150,255,0.8)', 'rgba(170,110,255,0.8)'][i % 6], 'rgba(0,0,0,0)', 2.4); g.add(tr); E.trail.push(tr); }
+    const Lb = grp(g, 0, 5000, 0); E.Lb = Lb;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), lam('#7a4a2a')); fl.rotation.x = -Math.PI / 2; Lb.add(fl);
+    Lb.add(new THREE.AmbientLight(0xffd8a0, 0.6)); const ll = new THREE.PointLight(0xffc080, 1.4, 30); ll.position.set(0, 6, 0); Lb.add(ll);
+    const cols = ['#e63e3e', '#3a8ae8', '#4cc35a', '#fcd030', '#9a5ae0', '#ff8c2a', '#ff6fae', '#3ad8c8'];
+    for (const [wx, wz, ry] of [[0, -10, 0], [-10, 0, Math.PI / 2], [10, 0, -Math.PI / 2]]) {
+      const sh = grp(Lb, wx, 0, wz); sh.rotation.y = ry; box(sh, 20, 9, 1, '#5a3a20', 0, 4.5, -0.4);
+      for (let row = 0; row < 5; row++) { box(sh, 20, 0.15, 1.2, '#4a2a14', 0, 0.9 + row * 1.7, 0); for (let i = 0; i < 46; i++) { const h = 1.0 + ((i * 7 + row * 3) % 5) * 0.1; box(sh, 0.36, h, 0.8, cols[(i + row * 3) % cols.length], -9.5 + i * 0.42, 0.98 + row * 1.7 + h / 2, 0.1); } }
+    }
+    E.books = []; for (let i = 0; i < 26; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 0.25), new THREE.MeshLambertMaterial({ color: cols[i % 8], emissive: cols[i % 8], emissiveIntensity: 0.5 })); Lb.add(b); E.books.push({ b, a: i * 0.7, r: 3 + (i % 5) * 1.1, h: 2 + (i % 4) * 1.2 }); }
+    E.reader = makeAstronaut(); E.reader.group.position.set(0, -0.2, 2); E.reader.group.rotation.y = Math.PI; Lb.add(E.reader.group);
+    E.readBook = box(E.reader.group, 0.7, 0.5, 0.1, '#ffd84a', 0, 1.0, 0.5);
+    E.earth = makeEarth(600); E.earth.position.set(0, -760, 900); g.add(E.earth);
+    E.gift = box(g, 3, 4, 0.8, '#ffd84a', 0, 0, 0); E.giftTag = labelSprite(`The Story of ${pilot}`, '#ffffff'); E.giftTag.scale.set(9, 2.2, 1); g.add(E.giftTag);
+    const gg = glowSprite('rgba(255,240,150,0.8)', 'rgba(255,200,60,0.3)', 10); E.gift.add(gg);
+    E.lines = [[0.5, 'Past the black hole, something enormous is swimming through space...'], [5, 'A dragon made of stars! And a unicorn galloping right beside us!'], [9, 'Uh oh... it opened its mouth... GULP!'], [12, 'But inside... a cosy library, full of glowing books about every planet.'], [17, 'The dragon was a librarian all along! 📚'], [21.5, 'Then... PTOOEY! It spat us out, right next to Earth.'], [25.5, `With a present: a book called "The Story of ${pilot}". 📖`]];
+    E.sfx = [[0.5, 'deep'], [5, 'neigh'], [9, 'wormRoar'], [10.6, 'boom'], [11.6, () => padChord([60, 64, 67, 71], 0.18, 2)], [21.5, 'boing'], [25.5, 'fanfare']];
+  } else if (id === 'icecream') {
+    E.landing2 = true; st.visible = false;
+    landingWorld(g, 0xffc8e8, 0xfff4d8, '#fff0f6');
+    const R2 = rng(41), flav = ['#ff9ac8', '#fff4d0', '#9be07a', '#6a3a1a', '#ffd84a', '#b89aff', '#7af0d8'];
+    for (let i = 0; i < 40; i++) { const a = R2() * Math.PI * 2, d = 95 + R2() * 220, sc = new THREE.Mesh(new THREE.SphereGeometry(10 + R2() * 25, 18, 12), lam(flav[i % flav.length])); sc.position.set(Math.cos(a) * d, -3, Math.sin(a) * d - 40); g.add(sc); }
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(500, 14), new THREE.MeshPhongMaterial({ color: 0x5a2a10, shininess: 80 })); river.rotation.x = -Math.PI / 2; river.position.set(0, 0.05, 40); g.add(river);
+    const sp = [], sc2 = []; for (let i = 0; i < 1500; i++) { sp.push((R2() - 0.5) * 140, R2() * 70, (R2() - 0.5) * 140); const c = new THREE.Color(flav[i % flav.length]); sc2.push(c.r, c.g, c.b); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(sc2, 3));
+    E.sprinkles = new THREE.Points(sg, new THREE.PointsMaterial({ size: 4, sizeAttenuation: false, vertexColors: true })); g.add(E.sprinkles);
+    const S2 = grp(g, 0, 0, 0); E.sundae = S2;
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(9, 4, 7, 28, 1, true), new THREE.MeshLambertMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); bowl.position.y = 3.5; S2.add(bowl);
+    E.scoops = [['#ff9ac8', -3, 9, 0], ['#fff4d0', 3, 9, 0], ['#6a3a1a', 0, 9, 3], ['#9be07a', 0, 9, -3]].map(([c, x, y, z]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), lam(c)); m.position.set(x, y, z); S2.add(m); return m; });
+    E.cream = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), lam('#ffffff')); E.cream.position.y = 12.5; S2.add(E.cream);
+    E.cherry = new THREE.Mesh(new THREE.SphereGeometry(1.2, 14, 10), lam('#e63e3e')); E.cherry.position.set(4, 14, 3); S2.add(E.cherry);
+    E.P = makeAstronaut(); E.P.group.visible = false; g.add(E.P.group);
+    E.chicks = ['#c8742c', '#e0a050', '#9a5a2a', '#d88a3a', '#b8682a', '#c8742c'].map((c, i) => { const ch = makeDinoChicken(c); ch.g.scale.setScalar(2.2); g.add(ch.g); return { ch, a: i * 1.05 }; });
+    E.lines = [[0.5, 'A planet made of ice cream!'], [5, 'Strawberry hills, chocolate rivers, and it snows sprinkles!'], [9.5, 'Oops... we landed in a giant sundae. The rocket is STUCK!'], [14, 'Who can help? Here come... the dinosaur chickens! 🐔'], [19, 'Peck, peck, peck... they gobble up the whole sundae!'], [23.5, 'POP! The rocket is free! Best. Rescue. Ever. 🍨']];
+    E.sfx = [[0.5, () => padChord([64, 68, 71, 76], 0.15, 2)], [9.5, 'boing'], [14, 'cluck'], [16, 'cluck'], [19, 'cluck'], [20.5, 'cluck'], [23.5, 'boing'], [24, 'fanfare']];
+  } else if (id === 'school') {
+    E.landing2 = true; st.visible = false;
+    landingWorld(g, 0x8ec8f0, 0xe0f0ff, '#6aa84a');
+    const yard = new THREE.Mesh(new THREE.PlaneGeometry(70, 50), lam('#8a8c90')); yard.rotation.x = -Math.PI / 2; yard.position.set(0, 0.03, -6); g.add(yard);
+    box(g, 50, 12, 10, '#c8604a', 0, 6, -36);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), lam('#9ad0ff')); w.position.set(-21 + i * 6, 3.5 + j * 5, -30.95); g.add(w); }
+    box(g, 4, 5, 0.3, '#5a3a2a', 0, 2.5, -30.9);
+    const sign = labelSprite('SCHOOL', '#ffd84a'); sign.scale.set(14, 3.4, 1); sign.position.set(0, 14.5, -30); g.add(sign);
+    box(g, 0.3, 14, 0.3, '#cccccc', 22, 7, -28); const flag = box(g, 3, 2, 0.1, '#3a8ae8', 23.6, 13, -28);
+    const swing = grp(g, -22, 0, -8); for (const sx of [-3, 3]) { box(swing, 0.3, 6, 0.3, '#e63e3e', sx, 3, -1.2); box(swing, 0.3, 6, 0.3, '#e63e3e', sx, 3, 1.2); } box(swing, 6.6, 0.3, 0.3, '#e63e3e', 0, 6, 0); E.seats = [-1.5, 1.5].map(sx => { const p2 = grp(swing, sx, 6, 0); box(p2, 0.05, 4, 0.05, '#555', 0, -2, 0); box(p2, 1.2, 0.15, 0.6, '#ffd84a', 0, -4, 0); return p2; });
+    const slide = grp(g, 22, 0, -6); box(slide, 2, 5, 2, '#3a8ae8', 0, 2.5, -3); const ramp = box(slide, 2, 0.3, 7, '#ffd84a', 0, 2.6, 1); ramp.rotation.x = -0.6;
+    E.kids = [];
+    const shirts = ['#e63e3e', '#3a8ae8', '#4cc35a', '#fcd030', '#9a5ae0', '#ff8c2a', '#ff6fae', '#3ad8c8', '#ffffff', '#8a5a30', '#2a2a2a', '#e8b0d0'], hairs = ['#1a1412', '#6b4226', '#f2d16b', '#3a2418', '#a8502a'], skins = ['#f6d7c3', '#e8bc96', '#c69c76', '#8d5a3b', '#f0c49c'];
+    for (let i = 0; i < 12; i++) { const k = makeHuman({ skin: skins[i % 5], hair: hairs[i % 5], eye: '#3b2a1c', shirt: shirts[i], pants: i % 2 ? '#3a4a6a' : '#5a3a6a', shoe: '#333', long: i % 2 === 0, scale: 0.62 + (i % 3) * 0.04 }); const a = (i / 12) * Math.PI * 1.4 - 0.2; k.target = V(Math.cos(a) * 9, 0, 6 + Math.sin(a) * 6); g.add(k.g); E.kids.push(k); }
+    E.teacher = makeHuman({ skin: '#e8bc96', hair: '#5a3520', eye: '#3b2a1c', shirt: '#4a8a5a', pants: '#2a2a3a', shoe: '#5a2a1a', long: true }); g.add(E.teacher.g);
+    E.P = makeAstronaut(); E.P.group.visible = false; g.add(E.P.group);
+    E.rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35, 1), lam('#9a9aa0')); E.rock.visible = false; g.add(E.rock);
+    E.star = textSprite('★', 1.4); E.star.material.color.set(0xffd84a); E.star.visible = false; g.add(E.star);
+    E.card = canvasPlane(4.4, 3, 220, 150, (x, w, h) => { x.fillStyle = '#fffdf3'; x.fillRect(0, 0, w, h); x.fillStyle = '#3a6ad0'; x.fillRect(0, 0, w, 26); x.fillStyle = '#fff'; x.font = '700 16px sans-serif'; x.textAlign = 'center'; x.fillText('SPACE TEST', w / 2, 19); x.fillStyle = '#9ab4e0'; for (let y = 40; y < 140; y += 14) x.fillRect(12, y, 120, 2); x.strokeStyle = '#2ab04a'; x.lineWidth = 6; x.beginPath(); x.arc(170, 88, 36, 0, 7); x.stroke(); x.fillStyle = '#2ab04a'; x.font = '900 40px sans-serif'; x.fillText('A+', 170, 102); }, { side: THREE.DoubleSide });
+    E.card.visible = false; g.add(E.card);
+    E.lines = [[0.5, 'Coming in to land... is that... the school playground?!'], [6, 'The whole class runs outside to look!'], [11, `${pilot} brought a real moon rock for show and tell. 🌙`], [16, 'The teacher gives a shiny gold star! ⭐'], [21, 'And this time, the test says... A PLUS! 🎉'], [26, 'Best show and tell in the history of school.']];
+    E.sfx = [[6, 'cheer'], [11, 'sparkle'], [16, 'sparkle'], [21, 'fanfare'], [21.5, 'cheer'], [26, 'cheer']];
+  } else if (id === 'robot') {
+    const ship = grp(g, 0, 0, 0); E.ship = ship;
+    E.hull = box(ship, 30, 6, 12, '#6a7080', 0, 0, 0); box(ship, 8, 4, 10, '#5a6070', -17, 0, 0);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(5.5, 10, 4), lam('#6a7080')); nose.rotation.z = -Math.PI / 2; nose.position.x = 20; ship.add(nose);
+    const panel = box(ship, 4, 0.3, 3, '#4a5060', 6, 3.4, 4); panel.rotation.z = 0.5; E.panel = panel;
+    E.lights = []; for (let i = 0; i < 8; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: 0x333333 })); l.position.set(-12 + i * 3.4, 1, 6.05); ship.add(l); E.lights.push(l); }
+    E.sparks = []; for (let i = 0; i < 6; i++) { const sk = glowSprite('rgba(255,220,120,1)', 'rgba(255,140,40,0.5)', 1.2); sk.position.set(6 + (Math.random() - 0.5) * 3, 3.5, 4 + (Math.random() - 0.5) * 2); ship.add(sk); E.sparks.push(sk); }
+    E.sos = glowSprite('rgba(255,60,60,1)', 'rgba(255,0,0,0.4)', 6); E.sos.position.set(-17, 4, 0); ship.add(E.sos);
+    E.sosTag = labelSprite('S.O.S.', '#ff8080'); E.sosTag.scale.set(6, 1.5, 1); E.sosTag.position.set(0, 12, 0); ship.add(E.sosTag);
+    E.bot = makeRobot(); E.bot.g.position.set(-4, 3, 0); ship.add(E.bot.g);
+    const pr = grp(ship, 2, 3, 0); for (const [fx, fz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(pr, 0.12, 2, 0.12, '#222', fx, 1, fz); box(pr, 1.8, 0.12, 1.8, '#222', 0, 2, 0); E.gantry = grp(pr, 0, 1, 0); box(E.gantry, 1.7, 0.12, 0.15, '#555', 0, 0, 0);
+    E.gear = grp(pr, 0, 0.2, 0); const gr2 = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.18, 8, 16), lam('#ffd84a')); gr2.rotation.x = Math.PI / 2; E.gear.add(gr2); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; box(E.gear, 0.22, 0.3, 0.22, '#ffd84a', Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72); }
+    const kb = grp(ship, -1, 3, 3); box(kb, 3, 0.8, 1, '#2a1a14', 0, 0.4, 0); box(kb, 2.8, 0.1, 0.4, '#f4f4f0', 0, 0.85, 0.3); E.kb = kb;
+    E.P = makeAstronaut(); E.P.group.visible = false; ship.add(E.P.group);
+    E.notes = [0, 1, 2].map(i => { const n = textSprite('♪', 0.8); n.material.color.set(['#ff9ac8', '#9ad0ff', '#ffe07a'][i]); ship.add(n); return n; });
+    E.lines = [[0.5, 'A tiny voice on the radio: "Help... help... beep boop..."'], [6, 'A lonely little robot, on a broken spaceship!'], [10.5, 'Time for the 3D printer! One brand-new gear, coming up.'], [16, 'Click! The ship lights up again!'], [19.5, 'The robot is so happy, it plays the piano with us. 🎹'], [25, 'Now we have a co-pilot. Its name is Bolt. 🤖']];
+    E.sfx = [[0.5, 'beeps'], [3, 'beeps'], [10.5, 'printer'], [13, 'printer'], [16, 'clunk'], [16.3, 'sparkle'], [19.5, 'piano'], [22.5, 'piano'], [25, 'fanfare']];
+  } else if (id === 'loop') {
+    const C = grp(g, 0, 0, -200); E.C = C;
+    const face = new THREE.Mesh(new THREE.CircleGeometry(60, 64), lam('#f4ecd8')); C.add(face);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(60, 3, 12, 64), lam('#d8a83a')); C.add(rim);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; box(C, 2, 7, 0.5, '#3a2a1a', Math.sin(a) * 50, Math.cos(a) * 50, 0.5).rotation.z = -a; }
+    E.hh = grp(C, 0, 0, 1); box(E.hh, 3, 30, 0.5, '#1a1a1a', 0, 15, 0); E.mh = grp(C, 0, 0, 1.4); box(E.mh, 2, 45, 0.5, '#1a1a1a', 0, 22, 0);
+    E.shards = []; for (let i = 0; i < 40; i++) { const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(6 + Math.random() * 6), lam(i % 3 ? '#f4ecd8' : '#d8a83a')); sh.visible = false; g.add(sh); E.shards.push({ sh, v: V((Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160, 40 + Math.random() * 80), s: V(Math.random(), Math.random(), Math.random()) }); }
+    E.lines = [[0.5, 'Third time round... the black hole has been spinning time in circles!'], [5, 'Full power! Break the loop!'], [7.5, 'CRASH!'], [9.5, 'We did it! Time is moving forward again! ⏰'], [13, '...right? 😅']];
+    E.sfx = [[0.5, () => padChord([48, 55, 60, 63], 0.2, 1.5)], [3, 'ticks'], [7.3, 'boom'], [7.5, 'sep'], [9.5, 'fanfare']];
+  } else if (id === 'grandma') {
+    E.landing2 = true; st.visible = false;
+    landingWorld(g, 0x9ad0ff, 0xffe8c8, '#7ac05a');
+    const house = grp(g, -16, 0, -22); box(house, 14, 8, 10, '#f4e4c8', 0, 4, 0); const roof = new THREE.Mesh(new THREE.ConeGeometry(10.5, 6, 4), lam('#c8503a')); roof.position.y = 11; roof.rotation.y = Math.PI / 4; house.add(roof);
+    box(house, 2.2, 3.6, 0.2, '#7a4a2a', 0, 1.8, 5.05); for (const wx of [-4, 4]) box(house, 2.4, 2, 0.2, '#9ad0ff', wx, 4.5, 5.05); box(house, 1.6, 4, 1.6, '#a8503a', 4, 12, -1);
+    E.chimney = V(-12, 16.5, -23);
+    const tbl = grp(g, 10, 0, -6); box(tbl, 8, 0.25, 3, '#ffffff', 0, 1.6, 0); for (const [lx, lz] of [[-3.6, -1.2], [3.6, -1.2], [-3.6, 1.2], [3.6, 1.2]]) box(tbl, 0.2, 1.6, 0.2, '#8a5a30', lx, 0.8, lz);
+    for (const dx of [-2.6, -1.2]) { const st2 = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.4, 16), lam('#c8a060')); st2.position.set(dx, 1.95, 0); tbl.add(st2); for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lam('#fffaf0')); d.scale.y = 0.6; d.position.set(dx + Math.cos(i * 1.3) * 0.3, 2.2, Math.sin(i * 1.3) * 0.3); tbl.add(d); } }
+    ['#a8743a', '#fff6dc', '#ff9ac8', '#ffe07a', '#9be07a', '#b89aff'].forEach((c, i) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.14, 20), lam(c)); l.position.set(1.4, 1.8 + i * 0.14, 0); tbl.add(l); });
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), lam('#3a8ae8')); pot.position.set(3, 2.1, 0.3); tbl.add(pot);
+    E.gran = makeHuman({ skin: '#f0c8a8', hair: '#dcdcdc', eye: '#4a3a2a', shirt: '#c87ab0', pants: '#5a4a6a', shoe: '#5a3a2a' }); box(E.gran.head, 0.4, 0.06, 0.02, '#333', 0, 0.27, 0.25); E.gran.g.position.set(6, 0, -3); E.gran.g.rotation.y = -0.6; g.add(E.gran.g);
+    E.P = makeAstronaut(); E.P.group.visible = false; g.add(E.P.group);
+    E.guests = [];
+    for (let i = 0; i < 4; i++) { const c = makeAstronaut(); c.from = V(-60 + i * 4, 0, 30); c.to = V(14 + (i % 2) * 2.5, 0, -1 + i * 1.2); g.add(c.group); E.guests.push(c); }
+    E.wormG = grp(g, 22, -12, -12); for (let i = 0; i < 6; i++) { const sg = new THREE.Mesh(new THREE.SphereGeometry(2.6 - i * 0.1, 14, 10), lam(i % 2 ? '#b8865a' : '#a87850')); sg.position.y = i * 2.2; E.wormG.add(sg); }
+    E.whale = makeWhale(); E.whale.g.scale.setScalar(3.5); g.add(E.whale.g);
+    E.uni = makeUnicorn(); E.uni.g.scale.setScalar(1.4); g.add(E.uni.g);
+    E.chicks = ['#c8742c', '#e0a050', '#9a5a2a'].map((c, i) => { const ch = makeDinoChicken(c); ch.g.scale.setScalar(1.3); g.add(ch.g); return { ch, a: i * 2 }; });
+    E.saucer = makeSaucer(); E.saucer.g.scale.setScalar(2.2); g.add(E.saucer.g);
+    const conf = [], cc = []; for (let i = 0; i < 1200; i++) { conf.push((Math.random() - 0.5) * 60, Math.random() * 40, (Math.random() - 0.5) * 50); const c = new THREE.Color().setHSL(Math.random(), 0.9, 0.6); cc.push(c.r, c.g, c.b); }
+    const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(conf, 3)); cg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+    E.confetti = new THREE.Points(cg, new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true })); E.confetti.visible = false; g.add(E.confetti);
+    E.lines = [[0.5, 'A cosy little planet, with a cottage and a garden...'], [6, `Grandma is waiting! "There you are, ${pilot}! The dumplings are ready!" 🥟`], [12, 'And look who else is coming...'], [15, 'The clones! Wiggles! The space whale! The unicorn, and the dino chickens!'], [20.5, 'Even the friendly aliens dropped by! 👽'], [25, 'The biggest party in the whole universe. 🎉']];
+    E.sfx = [[0.5, () => padChord([60, 64, 67, 72], 0.15, 2)], [12, 'whale'], [15, 'neigh'], [16, 'cluck'], [17.5, 'purr'], [20.5, 'theremin'], [25, 'fanfare'], [25.5, 'cheer']];
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
     E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
@@ -1753,6 +1910,125 @@ function updateEnding(E, lt, dt) {
       else { const k = smooth(seg(lt, 55.7, 60)); camera.position.set(lerp(5.6, 260, k), lerp(3.4, 120, k), lerp(4.4, 300, k)); camera.lookAt(0, 0, 0); }
     }
     hudEl.textContent = lt < 6 ? 'LOCATION       ???' : lt < 17 ? 'DIMENSIONS     7... 11... 26...' : lattice ? 'TIME           ALL OF IT, AT ONCE' : '';
+  } else if (E.id === 'dragon') {
+    const inside = lt >= 10.8 && lt < 21.5;
+    E.Lb.visible = inside; E.D.g.visible = !inside || lt >= 21.5; E.earth.visible = lt >= 21.5; E.gift.visible = E.giftTag.visible = lt >= 24;
+    const path = (u) => V(Math.sin(u * 0.45) * 90, Math.sin(u * 0.8) * 25, u * 45 - 420);
+    const hu = lt < 21.5 ? lt : 21.5 + (lt - 21.5) * 1.5;
+    E.D.segs.forEach((sg, i) => { const p = path(hu - i * 0.16); sg.position.copy(p); if (i === 0) sg.lookAt(path(hu + 0.1)); });
+    E.D.wings.forEach((w, i) => { w.rotation.z = (i ? -1 : 1) * Math.sin(lt * 3) * 0.5; });
+    E.D.jaw.position.y = lt > 8 && lt < 10.8 ? -3.6 : -2.4;
+    if (!inside) {
+      const head = E.D.segs[0].position, k = smooth(seg(lt, 8, 10.8));
+      const rp = lt < 21.5 ? path(hu + 1.4).add(V(18, 6, 0)).lerp(head.clone().add(V(0, 0, 8)), k) : V(0, 20, 300 + (lt - 21.5) * 8);
+      R.position.copy(rp); R.scale.setScalar(lt < 21.5 ? 0.35 : 0.5); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, 1)); R.visible = lt < 10.6 || lt >= 21.5;
+      E.uni.g.position.copy(rp).add(V(-8, 2 + Math.sin(lt * 4) * 0.5, -2)); E.uni.g.rotation.y = 0; E.uni.g.visible = lt < 10;
+      E.uni.legs.forEach((l, i) => { l.rotation.x = Math.sin(lt * 10 + i * 1.6) * 0.6; });
+      E.trail.forEach((tr, i) => { tr.position.copy(E.uni.g.position).add(V(0, 1.8, -2 - i * 1.6)); tr.visible = E.uni.g.visible; });
+      if (lt >= 24) { E.gift.position.copy(rp).add(V(5, 2 + Math.sin(lt * 2) * 0.4, 6)); E.gift.rotation.y += dt; E.giftTag.position.copy(E.gift.position).add(V(0, 4.5, 0)); }
+      const mid = rp.clone().lerp(head, 0.5);
+      if (lt < 8) { camera.position.copy(mid).add(V(75, 20, 15)); camera.lookAt(mid); }
+      else if (lt < 10.8) { camera.position.copy(head).add(V(30, 10, 28)); camera.lookAt(head.clone().add(V(0, 0, 6))); }
+      else { camera.position.copy(rp).add(V(14, 6, -22)); camera.lookAt(rp.clone().add(V(0, -4, 20))); }
+    } else {
+      E.books.forEach(b2 => { b2.a += dt * 0.6; b2.b.position.set(Math.cos(b2.a) * b2.r, b2.h + Math.sin(lt * 2 + b2.a) * 0.3, Math.sin(b2.a) * b2.r); b2.b.rotation.y += dt; });
+      E.reader.head.rotation.x = 0.3; E.reader.arms.forEach(a => a.rotation.set(-1.2, 0, 0));
+      R.visible = false;
+      const a = (lt - 10.8) * 0.15; camera.position.set(Math.sin(a) * 7, 5003.5, Math.cos(a) * 7 + 2); camera.lookAt(0, 5001.5, 0);
+    }
+  } else if (E.id === 'icecream') {
+    const pos = E.sprinkles.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) { let y = pos.getY(i) - dt * 6; if (y < 0) y = 70; pos.setY(i, y); }
+    pos.needsUpdate = true;
+    const free = lt > 23.5, eat = smooth(seg(lt, 18.5, 23.5));
+    const ry = land(E, R, lt, free ? -10.9 + Math.max(0, Math.sin((lt - 23.5) * 3)) * 3 : -2, 0xffd6ea);
+    R.rotation.z = lt > 8 && !free ? 0.28 : 0;
+    E.scoops.forEach((m, i) => m.scale.setScalar(Math.max(0.01, 1 - eat * (1 + i * 0.1)))); E.cream.visible = E.cherry.visible = eat < 0.4;
+    E.P.group.visible = lt > 10; E.P.group.position.set(7, 0, 6); E.P.group.rotation.y = -0.8; E.P.arms[1].rotation.z = lt > 11 && lt < 15 ? 2.6 + Math.sin(lt * 9) * 0.3 : free ? 2.6 : 0;
+    E.chicks.forEach((c, i) => {
+      const come = smooth(seg(lt, 14, 18)), a = c.a + lt * (lt > 18 ? 0.2 : 0);
+      const target = V(Math.cos(a) * 10, 0, Math.sin(a) * 10), from = V(-120 + i * 8, 0, 60);
+      c.ch.g.position.copy(from.lerp(target, come)); c.ch.g.lookAt(lt < 18 ? target.x : 0, 0, lt < 18 ? target.z : 0);
+      c.ch.head.rotation.x = lt > 18 && lt < 23.5 ? Math.max(0, Math.sin(lt * 9 + i)) * 1.1 : 0;
+      c.ch.legs.forEach((l, k) => { l.rotation.x = come > 0 && come < 1 ? Math.sin(lt * 18 + k * 3) * 0.7 : 0; });
+    });
+    if (lt < 8) { camera.position.set(45, 14, 70); camera.lookAt(0, ry + 26, 0); }
+    else if (lt < 14) { camera.position.set(26, 14, 34); camera.lookAt(0, 9, 0); }
+    else if (lt < 18) { camera.position.set(40, 16, 50); camera.lookAt(-30, 4, 20); }
+    else { const k = seg(lt, 18, 30); camera.position.set(lerp(24, 34, k), lerp(12, 18, k), lerp(30, 44, k)); camera.lookAt(0, 6, 0); }
+  } else if (E.id === 'school') {
+    const ry = land(E, R, lt, -10.9, 0xb0b0b0);
+    E.seats.forEach((p2, i) => { p2.rotation.x = Math.sin(lt * 2 + i * 1.5) * 0.5; });
+    const run = smooth(seg(lt, 6, 10.5));
+    E.kids.forEach((k, i) => {
+      const from = V(-2 + (i % 6) * 0.8, 0, -30 + Math.floor(i / 6) * 1.2);
+      k.g.position.copy(from.lerp(k.target, run)); k.g.position.y = lt > 21 ? Math.abs(Math.sin(lt * 7 + i)) * 0.3 : 0;
+      k.g.rotation.y = run < 1 ? Math.atan2(k.target.x - from.x, k.target.z - from.z) : Math.atan2(4 - k.g.position.x, 4 - k.g.position.z);
+      const sw = run > 0 && run < 1 ? Math.sin(lt * 13 + i) * 0.8 : 0; k.legs.forEach((l, j) => { l.rotation.x = (j ? 1 : -1) * sw; });
+      k.arms.forEach((a, j) => a.rotation.set(lt > 21 ? 0 : (j ? -1 : 1) * sw, 0, lt > 21 ? (j ? -1 : 1) * (2.5 + Math.sin(lt * 9 + i) * 0.3) : 0));
+    });
+    const T2 = E.teacher; T2.g.position.copy(V(-4, 0, -30).lerp(V(1.5, 0, 7), smooth(seg(lt, 7, 12)))); T2.g.rotation.y = Math.atan2(4 - T2.g.position.x, 4 - T2.g.position.z);
+    T2.arms[1].rotation.set(lt > 15.5 && lt < 18 || lt > 20.5 ? -2.2 : 0, 0, 0);
+    const P = E.P; P.group.visible = lt > 9.5; P.group.position.set(4, 0, 4); P.group.rotation.y = Math.atan2(-P.group.position.x + 1, 7 - P.group.position.z);
+    P.arms[1].rotation.set(lt > 11 ? -2.6 : 0, 0, 0);
+    E.rock.visible = lt > 11; E.rock.position.copy(P.group.position).add(V(0.5, 2.5, 0.4)); E.rock.rotation.y += dt;
+    E.star.visible = lt > 16; E.star.position.copy(P.group.position).add(V(0, 2.7 + Math.sin(lt * 3) * 0.1, 0));
+    E.card.visible = lt > 20.5; E.card.position.set(1.6, 3.2 + Math.sin(lt * 2) * 0.1, 7.5); E.card.lookAt(camera.position);
+    if (lt < 8) { camera.position.set(45, 14, 70); camera.lookAt(0, ry + 26, 0); }
+    else if (lt < 11) { camera.position.set(0, 6, 34); camera.lookAt(0, 4, -10); }
+    else if (lt < 21) { camera.position.set(8, 3, 14); camera.lookAt(3, 2, 4); }
+    else { camera.position.set(3.4, 3.5, 13); camera.lookAt(2, 3, 6); }
+  } else if (E.id === 'robot') {
+    const fixed = lt > 16;
+    E.sos.material.opacity = fixed ? 0 : (Math.sin(lt * 8) > 0 ? 1 : 0.2); E.sosTag.visible = !fixed && lt < 10;
+    E.sparks.forEach(sk => { sk.visible = !fixed && Math.random() < 0.5; });
+    E.lights.forEach((l, i) => l.material.color.set(fixed ? [0xff6a6a, 0xffd84a, 0x6aff9a, 0x6ad0ff][i % 4] : 0x333333));
+    E.panel.rotation.z = fixed ? 0 : 0.5 + Math.sin(lt * 3) * 0.05;
+    if (Math.abs(lt - 16) < dt) E.bot.drawFace(true);
+    const pk = seg(lt, 10.5, 15.5); E.gear.scale.set(1, Math.max(0.02, pk), 1); E.gantry.position.y = 0.3 + pk * 0.6;
+    if (lt > 15.5) { const k = smooth(seg(lt, 15.5, 16)); E.gear.position.set(lerp(0, 4, k), lerp(0.2, 0.6, k), lerp(0, 3.6, k)); }
+    E.bot.arms.forEach((a, i) => a.rotation.set(lt > 19.5 && lt < 25 ? -1.3 + Math.sin(lt * 12 + i * 2) * 0.3 : (lt < 10 ? -2.6 + Math.sin(lt * 6) * 0.3 : 0), 0, 0));
+    E.bot.head.rotation.y = Math.sin(lt * 1.5) * 0.3; E.bot.bulb.material.opacity = fixed ? 1 : (Math.sin(lt * 6) > 0 ? 1 : 0.3);
+    const dock = smooth(seg(lt, 0, 8)), away = smooth(seg(lt, 25, 30));
+    E.ship.position.set(away * 150, away * 20, -away * 60);
+    R.position.copy(V(-80, 30, 120).lerp(V(-26, 6, 10), dock)).add(E.ship.position); R.scale.setScalar(0.35); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.6, -0.1, -0.8).normalize());
+    if (lt > 25) R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.9, 0.1, -0.4).normalize());
+    const P = E.P; P.group.visible = lt > 8; P.group.position.set(-1, 3, 1.8); P.group.rotation.y = 0;
+    P.arms.forEach((a, i) => a.rotation.set(lt > 19.5 && lt < 25 ? -1.3 + Math.sin(lt * 11 + i * 2.5) * 0.3 : 0, 0, 0));
+    E.notes.forEach((n, i) => { n.visible = lt > 19.5 && lt < 25.5; const k = (lt * 0.7 + i / 3) % 1; n.position.set(-1 + i, 5 + k * 3, 3); n.material.opacity = 1 - k; });
+    const sp = E.ship.position;
+    if (lt < 8) { camera.position.set(sp.x + 34, sp.y + 14, sp.z + 40); camera.lookAt(sp.x, sp.y + 2, sp.z); }
+    else if (lt < 16.5) { camera.position.set(sp.x + 7, sp.y + 6.5, sp.z + 8); camera.lookAt(sp.x + 1, sp.y + 4, sp.z); }
+    else if (lt < 19.5) { camera.position.set(sp.x + 20, sp.y + 10, sp.z + 26); camera.lookAt(sp.x, sp.y, sp.z); }
+    else if (lt < 25) { camera.position.set(sp.x + 1, sp.y + 5.5, sp.z + 9); camera.lookAt(sp.x - 1.5, sp.y + 4, sp.z + 1.5); }
+    else { camera.position.set(-20, 16, 60); camera.lookAt(sp.x, sp.y, sp.z); }
+  } else if (E.id === 'loop') {
+    const k = smooth(seg(lt, 0, 7.4)), smash = lt > 7.4;
+    E.C.visible = !smash;
+    E.mh.rotation.z = -lt * (lt < 3 ? -6 : 6); E.hh.rotation.z = -lt * 0.8;
+    R.position.set(0, 0, lerp(400, -200, k)); R.scale.setScalar(1.5); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, -1)); R.visible = true;
+    if (smash) { const x = lt - 7.4; E.shards.forEach(s3 => { s3.sh.visible = true; s3.sh.position.set(s3.v.x * x * 0.4, s3.v.y * x * 0.4, -200 + s3.v.z * x * 0.3); s3.sh.rotation.set(s3.s.x * lt * 3, s3.s.y * lt * 3, s3.s.z * lt * 3); }); R.position.set(0, 0, -200 - (lt - 7.4) * 60); if (Math.abs(lt - 7.45) < dt) flash('#fff', 900); }
+    shake = lt > 5 && lt < 8 ? 0.6 : 0;
+    camera.position.set(R.position.x + 14, R.position.y + 8, R.position.z + (smash ? -40 : 40)); camera.lookAt(smash ? R.position : V(0, 0, -200));
+    hudEl.textContent = lt < 7.4 ? `LOOP           3 of 3\nTIME           ${['12:00', '11:59', '12:00', '11:59'][Math.floor(lt * 2) % 4]}` : 'TIME           MOVING FORWARD ✓';
+  } else if (E.id === 'grandma') {
+    const ry = land(E, R, lt, -10.9, 0xc8b090);
+    if (Math.random() < dt * 4) puff(E.chimney.clone(), V((Math.random() - 0.5), 2.5, (Math.random() - 0.5)), 1.5, 2, 4, 0xe8e8e8);
+    const G = E.gran; G.arms[1].rotation.z = lt > 5 && lt < 12 ? 2.6 + Math.sin(lt * 9) * 0.3 : 0; G.g.position.y = lt > 25 ? Math.abs(Math.sin(lt * 6)) * 0.2 : 0;
+    const P = E.P; P.group.visible = lt > 9.5; P.group.position.copy(V(2, 0, 3).lerp(V(8.5, 0, -1.5), smooth(seg(lt, 9.5, 12)))); P.group.rotation.y = -0.4;
+    const party = lt > 25;
+    E.guests.forEach((c, i) => { const k = smooth(seg(lt, 13 + i * 0.4, 17 + i * 0.4)); c.group.position.copy(c.from.clone().lerp(c.to, k)); c.group.position.y = party ? Math.abs(Math.sin(lt * 6 + i)) * 0.3 : 0; c.group.rotation.y = k < 1 ? Math.atan2(c.to.x - c.from.x, c.to.z - c.from.z) : Math.PI; c.arms[1].rotation.z = party || k >= 1 ? 2.6 + Math.sin(lt * 9 + i) * 0.3 : 0; });
+    E.wormG.position.y = lerp(-14, -3, smooth(seg(lt, 15, 18))) + (party ? Math.sin(lt * 3) * 0.8 : 0); E.wormG.rotation.z = Math.sin(lt) * 0.1;
+    const wk = smooth(seg(lt, 11, 18)); E.whale.g.position.set(lerp(-150, 6, wk), 32 + Math.sin(lt) * 2, -30); E.whale.g.rotation.y = Math.PI / 2; E.whale.tail.rotation.x = Math.sin(lt * 1.6) * 0.35;
+    E.uni.g.position.copy(V(60, 0, 20).lerp(V(17, 0, 4), smooth(seg(lt, 15, 19)))); E.uni.g.rotation.y = -1.6; E.uni.legs.forEach((l, i) => { l.rotation.x = lt > 15 && lt < 19 ? Math.sin(lt * 10 + i * 1.6) * 0.5 : 0; });
+    E.chicks.forEach((c, i) => { const a = c.a + lt * 1.2; c.ch.g.position.set(4 + Math.cos(a) * 3, 0, 4 + Math.sin(a) * 2.5); c.ch.g.rotation.y = -a; c.ch.g.visible = lt > 16; c.ch.legs.forEach((l, k) => { l.rotation.x = Math.sin(lt * 18 + k * 3) * 0.7; }); });
+    const sk = smooth(seg(lt, 20, 23)); E.saucer.g.position.set(lerp(80, 10, sk), lerp(60, 18, sk), -12); E.saucer.g.rotation.y += dt * 0.6; E.saucer.lights.forEach((l, i) => l.material.color.setHSL((i / 14 + lt * 0.3) % 1, 1, 0.6)); E.saucer.aliens.forEach((a, i) => { a.userData.arm.rotation.z = -0.6 + Math.sin(lt * 8 + i) * 0.8; });
+    E.confetti.visible = party; if (party) { const cp = E.confetti.geometry.attributes.position; for (let i = 0; i < cp.count; i++) { let y = cp.getY(i) - dt * 8; if (y < 0) y = 40; cp.setY(i, y); } cp.needsUpdate = true; }
+    if (lt < 8) { camera.position.set(45, 14, 70); camera.lookAt(0, ry + 26, 0); }
+    else if (lt < 12) { camera.position.set(18, 4, 14); camera.lookAt(7, 2, -2); }
+    else if (lt < 20) { camera.position.set(34, 12, 34); camera.lookAt(0, 8, -10); }
+    else if (lt < 25) { camera.position.set(30, 8, 30); camera.lookAt(10, 10, -8); }
+    else { const k = seg(lt, 25, 30); camera.position.set(lerp(30, 44, k), lerp(10, 18, k), lerp(30, 44, k)); camera.lookAt(8, 6, -6); }
   } else if (E.id === 'whale') {
     const w = E.whale.g, k = seg(lt, 4, 30);
     w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
@@ -1783,7 +2059,7 @@ const CLONE_FIN = END + 60;
 const longEnd = () => ending.id === 'clones' || ending.id === 'worm';
 const PORTAL_FIN = END + 60;
 const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
-const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
+const finT = () => ending.id === 'loop' ? END + 16 : ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -1881,7 +2157,7 @@ function makeEvents() {
   }
   return list.sort((a, b) => a[0] - b[0]).map(([at, fn]) => ({ at, fn, done: false }));
 }
-let state = 'start', t = 0, lastNow = 0, shake = 0;
+let state = 'start', t = 0, lastNow = 0, shake = 0, loopCount = 0, loopExtras = null;
 const hudLines = (alt, speed, extra) => `MISSION CLOCK  ${t < LIFTOFF ? 'T-' : 'T+'}${String(Math.floor(Math.abs(t - LIFTOFF))).padStart(2, '0')}s\nALTITUDE       ${alt}\nSPEED          ${speed}${extra ? '\n' + extra : ''}`;
 const rocketY = (tt) => tt < LIFTOFF ? 0 : 2.1 * (tt - LIFTOFF) ** 2;
 function show(which) {
@@ -1898,6 +2174,17 @@ let shown = '';
 function scenery(which) { if (shown !== which) { shown = which; show(which); } }
 const tmpQ = new THREE.Quaternion();
 function film(dt) {
+  if (ending && ending.id === 'loop') {
+    // after the first time round, the trip goes straight from space to the slingshot
+    if (loopCount > 0 && t >= SPACE && t < BH_OUT) { for (const e of events) if (e.at < BH_OUT) e.done = true; t = BH_OUT; }
+    if (t >= END && loopCount < 2) {
+      loopCount++; t = LIFTOFF - 3.5; shown = '';
+      for (const e of events) if (e.at >= t && e.at < END) e.done = false;
+      rocket.stage1.visible = true; rocket.stage1.position.set(0, 0, 0); rocket.stage1.rotation.set(0, 0, 0);
+      flash('#fff', 900); SFX.whoosh();
+      setTimeout(() => caption(loopCount === 1 ? 'Wait... this looks familiar...' : 'AGAIN?! And something is different every time...', 4), 300);
+    }
+  }
   for (const e of events) if (!e.done && t >= e.at) { e.done = true; e.fn(); }
   const R = rocket.group;
   let engine = 0, dull = 0;
@@ -1994,6 +2281,21 @@ function film(dt) {
     else if (t < SEP - 0.5) { camera.position.set(16, y + 4, 22); camera.lookAt(0, y + 14, 0); shake = 0.12; }
     else { camera.position.set(28, y + 34, 28); camera.lookAt(0, y + 6, 0); shake = 0.06; }
     if (t > 9 && t < SEP) rocket.astro.head.rotation.y = Math.sin(t * 2) * 0.2;
+    if (ending.id === 'loop') {
+      // the differences each time round: cows on the pad, then Mum waving and Wiggles peeking out
+      if (!loopExtras) {
+        const g2 = grp(pad, 0, 0, 0), cows = [];
+        for (const [x, z, ry] of [[14, 12, 0.6], [18, 6, -0.4], [10, 18, 2.2]]) { const c = grp(g2, x, 0, z); c.rotation.y = ry; box(c, 1.6, 1.1, 2.6, '#f4f2ee', 0, 1.4, 0); box(c, 0.9, 0.6, 1.0, '#26262b', 0.3, 1.6, -0.4); for (const [lx, lz] of [[-0.55, 0.9], [0.55, 0.9], [-0.55, -0.9], [0.55, -0.9]]) box(c, 0.35, 0.9, 0.35, '#26262b', lx, 0.45, lz); const h = grp(c, 0, 1.6, 1.5); box(h, 0.9, 0.8, 0.8, '#26262b', 0, 0, 0); box(h, 0.6, 0.3, 0.1, '#f2b5c0', 0, -0.2, 0.42); c.userData.head = h; cows.push(c); }
+        const mm = makeMum(); mm.pack.visible = false; mm.paper.visible = false; mm.g.position.set(-12, 0, 16); mm.g.rotation.y = 0.6; g2.add(mm.g);
+        const w = grp(g2, 7, -6, -8); for (let i = 0; i < 5; i++) { const sg = new THREE.Mesh(new THREE.SphereGeometry(2.2 - i * 0.1, 14, 10), lam(i % 2 ? '#b8865a' : '#a87850')); sg.position.y = i * 1.9; w.add(sg); }
+        const mouth = new THREE.Mesh(new THREE.CircleGeometry(1.6, 16), new THREE.MeshBasicMaterial({ color: 0x4a1010, side: THREE.DoubleSide })); mouth.position.set(0, 9.6, 0.9); mouth.rotation.x = -0.6; w.add(mouth);
+        loopExtras = { g2, cows, mm, w };
+      }
+      const X = loopExtras;
+      X.cows.forEach((c, i) => { c.visible = loopCount >= 1; c.userData.head.rotation.x = 0.3 + Math.sin(t * 3 + i) * 0.2; });
+      X.mm.g.visible = loopCount >= 2; X.mm.arms[1].rotation.z = 2.6 + Math.sin(t * 9) * 0.3;
+      X.w.visible = loopCount >= 2; X.w.position.y = -6 + Math.max(0, Math.sin(t * 0.8)) * 6;
+    }
     dull = smooth(y / 450);
     const speed = t < LIFTOFF || early ? 0 : Math.round(4.2 * (t - LIFTOFF) * 3.6 * 10);
     hudEl.textContent = hudLines(`${(y * 0.1).toFixed(1)} km`, `${speed} km/h`, mum && t > 16 ? 'LAUNCH         ON HOLD' : fizz && t > 14.3 ? 'ENGINE         FAULT!' : t > SEP ? 'STAGE 1        SEPARATED' : '');
@@ -2077,7 +2379,7 @@ function film(dt) {
     bhLight.intensity = 2.2;
     const dist = rp.length();
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
-  } else if (t < (ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : FIN) && !eaten) {
+  } else if (t < (ending.id === 'loop' ? END + 16 : ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : FIN) && !eaten) {
     if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else if (typeof s === 'function') s(); else SFX[s](); }, done: t > END + a })); }
     scenery('end');
     const lt = t - END;
@@ -2112,7 +2414,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'loop' ? 'THE END (FOR REAL THIS TIME)' : ending.id === 'school' ? 'A+ ADVENTURE' : ending.id === 'grandma' ? 'BEST. PARTY. EVER.' : ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -2136,6 +2438,7 @@ function begin(forceId) {
   ending = forceId ? ENDINGS.find(e => e.id === forceId) : pickEnding();
   events = makeEvents(); t = 0; state = 'fly'; shown = '';
   rocket.stage1.visible = true; rocket.flame2.visible = false;
+  loopCount = 0; if (loopExtras) { pad.remove(loopExtras.g2); loopExtras = null; }
   rocket.tip.position.set(0, 17.8, 0); rocket.tip.rotation.set(0, 0, 0); rocket.bubble.rotation.x = Math.PI / 2 - 0.25;
   rocket.astro.group.position.y = 8.9; rocket.astro.arms[0].rotation.z = 0; rocket.group.rotation.set(0, 0, 0); rocket.astro.group.visible = true;
   fadeEl.style.transition = 'none'; fadeEl.style.opacity = 0; canvas.style.filter = ''; canvas.style.transform = '';
