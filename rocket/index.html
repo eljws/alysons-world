@@ -475,13 +475,21 @@ const SFX = {
   boing() { tone('sine', 280, 950, 0.35, 0.3); tone('sine', 950, 500, 0.3, 0.15, 0.35); },
   wahwah() { [[233, 220, 0.45, 0], [220, 207, 0.45, 0.55], [207, 196, 0.45, 1.1], [196, 160, 1.4, 1.65]].forEach(([a, b, d, t0]) => { tone('sawtooth', a, b, d, 0.12, t0); tone('triangle', a, b, d, 0.12, t0); }); },
   burp() { tone('sawtooth', 95, 55, 0.9, 0.55); tone('square', 70, 45, 0.9, 0.2); burst(0.8, 0.5, 220, 'lowpass'); },
+  cluck() { for (let i = 0; i < 3; i++) tone('square', 640 - i * 40, 420, 0.09, 0.1, i * 0.13); },
+  roar() { tone('sawtooth', 150, 85, 1.3, 0.22); tone('sine', 90, 60, 1.3, 0.3); burst(1.0, 0.25, 300, 'lowpass'); },
+  neigh() { tone('sawtooth', 720, 380, 0.55, 0.12); tone('sawtooth', 640, 420, 0.4, 0.08, 0.5); },
+  cry() { for (let i = 0; i < 3; i++) { tone('sawtooth', 520, 680, 0.35, 0.1, i * 0.45); tone('sawtooth', 680, 500, 0.25, 0.1, i * 0.45 + 0.35); } },
+  giggle() { for (let i = 0; i < 6; i++) tone('sine', 900 + i * 60, 1300, 0.08, 0.14, i * 0.11); },
+  sparkle() { for (let i = 0; i < 8; i++) tone('sine', 1500 + Math.random() * 1500, 2600, 0.12, 0.07, i * 0.12); },
+  jet() { burst(2.5, 0.3, 1800); tone('sawtooth', 200, 420, 2.5, 0.05); },
+  powerdown() { tone('sawtooth', 300, 40, 1.6, 0.18); tone('sine', 120, 30, 1.6, 0.3); },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
-function speak(text) {
+function speak(text, pitch) {
   if (!soundOn || !window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(text.replace(/[^\p{L}\p{N}\s,.!?'-]/gu, ''));
-  u.rate = 1.02; u.pitch = 0.9; u.volume = 1;
+  u.rate = 1.02; u.pitch = pitch || 0.9; u.volume = 1;
   const vs = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
   const pick = vs.find(v => /Daniel|Alex|Google UK English Male|Fred|Samantha/i.test(v.name)) || vs[0];
   if (pick) u.voice = pick;
@@ -506,6 +514,9 @@ const ENDINGS = [
   { id: 'rainbow', name: 'The Rainbow Galaxy' },
   { id: 'fizzle', name: 'Engine Trouble' },
   { id: 'eaten', name: 'Eaten by the Black Hole' },
+  { id: 'baby', name: 'The Baby Planet' },
+  { id: 'dino', name: 'Dino Friends' },
+  { id: 'mum', name: 'Mum Stops the Launch' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -553,6 +564,129 @@ function makeWhale() {
   const glow = glowSprite('rgba(140,200,255,0.7)', 'rgba(60,120,255,0.25)', 16); g.add(glow);
   return { g, tail };
 }
+// ---------- Characters for the landing endings ----------
+function grp(p, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }
+// A girl with long brown hair, brown eyes and fair skin
+function makeGirl() {
+  const g = new THREE.Group(), SKIN = '#f6d7c3', HAIR = '#6b4226', EYE = '#5a3a22', legs = [], arms = [];
+  for (const s of [-1, 1]) {
+    const l = grp(g, s * 0.13, 0.72, 0); box(l, 0.24, 0.72, 0.24, '#4a6fb0', 0, -0.36, 0); box(l, 0.26, 0.1, 0.28, '#ff6fae', 0, -0.68, 0.02); legs.push(l);
+    const a = grp(g, s * 0.37, 1.4, 0); box(a, 0.23, 0.3, 0.23, '#b48be8', 0, -0.13, 0); box(a, 0.22, 0.44, 0.22, SKIN, 0, -0.5, 0); arms.push(a);
+  }
+  box(g, 0.5, 0.72, 0.28, '#b48be8', 0, 1.08, 0);
+  box(g, 0.16, 0.16, 0.02, '#ffd84a', 0, 1.15, 0.15);
+  const head = grp(g, 0, 1.44, 0);
+  box(head, 0.48, 0.48, 0.48, SKIN, 0, 0.24, 0);
+  for (const s of [-1, 1]) {
+    box(head, 0.09, 0.08, 0.02, '#ffffff', s * 0.12, 0.26, 0.245); box(head, 0.05, 0.07, 0.02, EYE, s * 0.1, 0.26, 0.252);
+    box(head, 0.07, 0.04, 0.02, '#f3a3a3', s * 0.17, 0.14, 0.245);
+    box(head, 0.07, 0.5, 0.5, HAIR, s * 0.25, 0.2, -0.02);
+  }
+  box(head, 0.16, 0.04, 0.02, '#b8505a', 0, 0.1, 0.245);
+  box(head, 0.52, 0.12, 0.52, HAIR, 0, 0.5, 0);
+  box(head, 0.52, 0.86, 0.1, HAIR, 0, 0.06, -0.26);
+  box(head, 0.53, 0.06, 0.53, '#ff6fae', 0, 0.45, 0);
+  return { g, head, legs, arms };
+}
+function makeUnicorn() {
+  const g = new THREE.Group(), WH = '#fbf7ff', HOOF = '#f4a9d0', legs = [];
+  for (const [x, z] of [[-0.17, 0.36], [0.17, 0.36], [-0.17, -0.36], [0.17, -0.36]]) { const l = grp(g, x, 0.62, z); box(l, 0.16, 0.62, 0.16, WH, 0, -0.31, 0); box(l, 0.17, 0.1, 0.17, HOOF, 0, -0.58, 0); legs.push(l); }
+  box(g, 0.5, 0.48, 1.0, WH, 0, 0.84, 0); box(g, 0.3, 0.5, 0.3, WH, 0, 1.18, 0.42);
+  const head = grp(g, 0, 1.42, 0.5);
+  box(head, 0.32, 0.32, 0.5, WH, 0, 0.05, 0.15); box(head, 0.26, 0.2, 0.12, '#ffd6ea', 0, -0.03, 0.42);
+  for (const s of [-1, 1]) { box(head, 0.02, 0.09, 0.09, '#2a1a3a', s * 0.165, 0.1, 0.24); box(head, 0.08, 0.14, 0.06, WH, s * 0.1, 0.26, 0); }
+  box(head, 0.1, 0.12, 0.1, '#ffd84a', 0, 0.27, 0.2); box(head, 0.07, 0.12, 0.07, '#ffe27a', 0, 0.39, 0.22); box(head, 0.04, 0.1, 0.04, '#fff0b0', 0, 0.49, 0.24);
+  ['#e63e3e', '#ff8c2a', '#fcd030', '#4cc35a', '#3a8ae8', '#9a5ae0'].forEach((c, i) => { box(g, 0.14, 0.1, 0.1, c, 0, 1.47 - i * 0.09, 0.24); box(g, 0.12, 0.12, 0.1, c, 0, 0.98 - i * 0.1, -0.53 - i * 0.03); });
+  return { g, head, legs };
+}
+// A big gentle long-neck dinosaur whose neck sways
+function makeDino() {
+  const g = new THREE.Group(), GR = '#5fae4a', BELLY = '#a6d97a', SPOT = '#3f8a34', legs = [];
+  box(g, 4, 3.6, 7, GR, 0, 6.2, 0); box(g, 3.4, 1.2, 6, BELLY, 0, 4.6, 0);
+  for (const [x, z] of [[-1.4, 2.4], [-1.4, -2.4], [0.6, 3.1], [-0.4, -1.2]]) box(g, 1.2, 0.2, 1.2, SPOT, x + 0.9, 8.05, z);
+  for (const [x, z] of [[-1.4, 2.5], [1.4, 2.5], [-1.4, -2.5], [1.4, -2.5]]) { const l = grp(g, x, 5, z); box(l, 1.2, 5, 1.2, GR, 0, -2.5, 0); box(l, 1.3, 0.4, 1.4, '#e8e0c8', 0, -4.8, 0.1); legs.push(l); }
+  const neck = []; let p = grp(g, 0, 7, 3.2);
+  for (let i = 0; i < 6; i++) { box(p, 1.3 - i * 0.08, 1.9, 1.3 - i * 0.08, GR, 0, 0.9, 0); const n = grp(p, 0, 1.8, 0.25); p.rotation.x = -0.32; neck.push(p); p = n; }
+  const head = p; box(head, 1.2, 1.0, 1.8, GR, 0, 0.3, 0.5);
+  for (const s of [-1, 1]) { box(head, 0.05, 0.25, 0.25, '#ffffff', s * 0.62, 0.55, 0.8); box(head, 0.06, 0.14, 0.14, '#111111', s * 0.64, 0.55, 0.86); }
+  box(head, 0.6, 0.06, 0.05, '#2a5a22', 0, 0.05, 1.42);
+  let t = grp(g, 0, 6.6, -3.4);
+  for (let i = 0; i < 6; i++) { box(t, 1.4 - i * 0.2, 1.2 - i * 0.15, 1.8, GR, 0, 0, -0.9); t.rotation.x = 0.1; t = grp(t, 0, -0.05, -1.7); }
+  return { g, neck, head, legs };
+}
+// Little feathery dinosaurs with beaks and red combs, like chickens
+function makeDinoChicken(hue) {
+  const g = new THREE.Group(), legs = [], FEATH = hue;
+  for (const s of [-1, 1]) { const l = grp(g, s * 0.1, 0.32, 0); box(l, 0.06, 0.32, 0.06, '#f2b33a', 0, -0.16, 0); box(l, 0.14, 0.03, 0.18, '#f2b33a', 0, -0.32, 0.04); legs.push(l); }
+  box(g, 0.36, 0.32, 0.55, FEATH, 0, 0.48, 0);
+  box(g, 0.2, 0.18, 0.5, FEATH, 0, 0.56, -0.45); box(g, 0.3, 0.05, 0.22, '#7a4a1a', 0, 0.68, -0.68);
+  for (const s of [-1, 1]) box(g, 0.05, 0.16, 0.3, '#7a4a1a', s * 0.2, 0.5, 0.02);
+  const head = grp(g, 0, 0.66, 0.28);
+  box(head, 0.16, 0.26, 0.16, FEATH, 0, 0.1, 0); box(head, 0.2, 0.2, 0.26, FEATH, 0, 0.28, 0.06);
+  box(head, 0.08, 0.06, 0.14, '#ffcc33', 0, 0.26, 0.24);
+  for (let i = 0; i < 3; i++) box(head, 0.04, 0.08 + (i === 1 ? 0.04 : 0), 0.06, '#e6332a', 0, 0.42 + (i === 1 ? 0.02 : 0), 0.0 + i * 0.07);
+  box(head, 0.04, 0.08, 0.04, '#e6332a', 0, 0.16, 0.2);
+  for (const s of [-1, 1]) box(head, 0.02, 0.05, 0.05, '#111111', s * 0.1, 0.32, 0.12);
+  return { g, head, legs };
+}
+// A one-month-old baby in a yellow onesie, with a dummy
+function makeBaby() {
+  const g = new THREE.Group(), SKIN = '#f0c49c', arms = [];
+  for (const s of [-1, 1]) { box(g, 0.18, 0.22, 0.24, '#ffe08a', s * 0.14, 0.11, 0.06); box(g, 0.17, 0.1, 0.17, SKIN, s * 0.14, 0.05, 0.2); }
+  box(g, 0.5, 0.42, 0.36, '#ffe08a', 0, 0.42, 0);
+  box(g, 0.2, 0.14, 0.02, '#ff9ac8', 0, 0.48, 0.19);
+  for (const s of [-1, 1]) { const a = grp(g, s * 0.3, 0.55, 0); box(a, 0.13, 0.26, 0.13, '#ffe08a', 0, -0.1, 0); box(a, 0.12, 0.1, 0.12, SKIN, 0, -0.26, 0); arms.push(a); }
+  const head = grp(g, 0, 0.66, 0);
+  box(head, 0.56, 0.52, 0.52, SKIN, 0, 0.26, 0);
+  box(head, 0.14, 0.08, 0.14, '#5a3520', 0, 0.55, 0.06);
+  for (const s of [-1, 1]) { box(head, 0.1, 0.1, 0.02, '#ffffff', s * 0.14, 0.3, 0.265); box(head, 0.06, 0.07, 0.02, '#2f6fbf', s * 0.13, 0.3, 0.272); box(head, 0.08, 0.04, 0.02, '#f3a3a3', s * 0.2, 0.17, 0.265); }
+  box(head, 0.16, 0.12, 0.05, '#3fa9f5', 0, 0.12, 0.29);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.022, 6, 14), lam('#ff6fae')); ring.position.set(0, 0.1, 0.33); head.add(ring);
+  return { g, head, arms };
+}
+function testPaper() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 160; const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 128, 160);
+  x.fillStyle = '#9ab4e0'; for (let y = 34; y < 160; y += 12) x.fillRect(8, y, 112, 2);
+  x.fillStyle = '#333'; x.font = '700 18px sans-serif'; x.fillText('MATH TEST', 10, 22);
+  x.strokeStyle = '#e02020'; x.lineWidth = 6; x.beginPath(); x.arc(84, 96, 34, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = '#e02020'; x.font = '900 64px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('F', 84, 100);
+  return new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }));
+}
+function makeMum() {
+  const g = new THREE.Group(), SKIN = '#f0c49c', HAIR = '#6b4226', legs = [], arms = [];
+  for (const s of [-1, 1]) {
+    const l = grp(g, s * 0.13, 0.72, 0); box(l, 0.24, 0.72, 0.24, '#2f4f8f', 0, -0.36, 0); box(l, 0.26, 0.1, 0.28, '#7a3a2a', 0, -0.68, 0.02); legs.push(l);
+    const a = grp(g, s * 0.37, 1.4, 0); box(a, 0.23, 0.3, 0.23, '#e85a8a', 0, -0.13, 0); box(a, 0.22, 0.44, 0.22, SKIN, 0, -0.5, 0); arms.push(a);
+  }
+  box(g, 0.52, 0.74, 0.3, '#e85a8a', 0, 1.08, 0); box(g, 0.4, 0.5, 0.02, '#ffffff', 0, 1.0, 0.16);
+  const head = grp(g, 0, 1.45, 0);
+  box(head, 0.48, 0.48, 0.48, SKIN, 0, 0.24, 0);
+  for (const s of [-1, 1]) { box(head, 0.09, 0.08, 0.02, '#ffffff', s * 0.12, 0.26, 0.245); box(head, 0.05, 0.07, 0.02, '#5a3a22', s * 0.1, 0.26, 0.252); box(head, 0.12, 0.03, 0.02, '#4a2a18', s * 0.12, 0.35, 0.245); }
+  box(head, 0.18, 0.04, 0.02, '#b8505a', 0, 0.1, 0.245);
+  box(head, 0.52, 0.14, 0.52, HAIR, 0, 0.5, 0); box(head, 0.52, 0.4, 0.1, HAIR, 0, 0.3, -0.24); box(head, 0.28, 0.24, 0.24, HAIR, 0, 0.62, -0.22);
+  // the jetpack
+  const pack = grp(g, 0, 1.1, -0.28); box(pack, 0.5, 0.6, 0.24, '#8a8f9a', 0, 0, 0);
+  const flames = [];
+  for (const s of [-1, 1]) { const th = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.32, 12), lam('#55575e')); th.position.set(s * 0.18, -0.4, 0); pack.add(th); const f = makeFlame(); f.scale.setScalar(0.09); f.position.set(s * 0.18, -0.56, 0); pack.add(f); flames.push(f); }
+  const paper = testPaper(); paper.position.set(0, -0.85, 0.12); arms[1].add(paper);
+  const kid = makeAstronaut(); kid.group.scale.setScalar(0.55); kid.group.position.set(-0.55, 0.2, 0.25); kid.group.rotation.y = 0.4; kid.group.visible = false; g.add(kid.group);
+  return { g, head, legs, arms, flames, paper, kid };
+}
+let mumObj = null;
+function landingWorld(g, top, bottom, groundCol) {
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { top: { value: new THREE.Color(top) }, bottom: { value: new THREE.Color(bottom) } },
+    vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader,
+  }));
+  sky.renderOrder = -2; g.add(sky);
+  const gr = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), lam(groundCol)); gr.rotation.x = -Math.PI / 2; g.add(gr);
+  // bright daylight on these planets, from in front of the camera too
+  g.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const front = new THREE.DirectionalLight(0xfff4e6, 0.75); front.position.set(0.5, 0.8, 1); g.add(front);
+  return sky;
+}
 function buildEnding(id) {
   const g = new THREE.Group(); scene.add(g);
   const st = makeStars(3000, 9000, 21); g.add(st);
@@ -575,6 +709,41 @@ function buildEnding(id) {
     const sun = glowSprite('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)', 700); sun.position.set(-3000, 1500, 4000); g.add(sun);
     E.lines = [[0.5, 'The slingshot flings the rocket all the way home.'], [6, 'But near a black hole, time runs slow...'], [12, `Only an hour passed for ${pilot}...`], [17, 'On Earth, 50 years went by!'], [22, 'Your best friend is a grandparent now 👵 and you are still a kid!']];
     E.sfx = [[0.5, 'pad'], [21, 'fanfare']];
+  } else if (id === 'baby') {
+    E.landing = true; st.visible = false;
+    E.sky = landingWorld(g, 0xffb6d9, 0xfff0c8, '#f5c6e0');
+    const R = rng(12), cols = ['#ff9ac8', '#9fd8ff', '#c9a6ff', '#fff19a', '#a6f0c0'];
+    for (let i = 0; i < 40; i++) {
+      const a = R() * Math.PI * 2, d = 25 + R() * 140, tr = grp(g, Math.cos(a) * d, 0, Math.sin(a) * d - 30);
+      box(tr, 0.6, 4, 0.6, '#ffffff', 0, 2, 0);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(2 + R() * 1.5, 16, 12), lam(cols[i % 5])); ball.position.y = 5; tr.add(ball);
+    }
+    E.bubbles = [];
+    for (let i = 0; i < 30; i++) { const b = glowSprite('rgba(255,255,255,0.8)', 'rgba(200,230,255,0.3)', 1 + R() * 2); b.position.set((R() - 0.5) * 60, R() * 30, (R() - 0.5) * 60); g.add(b); E.bubbles.push(b); }
+    const sun = glowSprite('rgba(255,255,230,1)', 'rgba(255,200,230,0.4)', 400); sun.position.set(-1500, 900, -3000); g.add(sun);
+    E.astro = makeAstronaut(); g.add(E.astro.group); E.astro.group.visible = false;
+    E.baby = makeBaby(); E.baby.g.position.set(4, 0, 4); E.baby.g.visible = false; g.add(E.baby.g);
+    E.twinkles = []; for (let i = 0; i < 10; i++) { const s2 = glowSprite('rgba(255,255,255,1)', 'rgba(255,220,120,0.5)', 0.6); s2.visible = false; g.add(s2); E.twinkles.push(s2); }
+    E.lines = [[0.5, 'A soft, pink planet...'], [6, 'The rocket lands gently.'], [11, `${pilot} steps outside... and feels funny.`], [15, 'This planet makes you younger! 9... 5... 1...'], [20, 'One month old! 👶'], [24, 'Goo goo ga ga! Somebody needs a nap.']];
+    E.sfx = [[0.5, 'pad'], [14.5, 'sparkle'], [17, 'sparkle'], [19.6, 'giggle'], [22, 'cry'], [26, 'giggle']];
+  } else if (id === 'dino') {
+    E.landing = true; st.visible = false;
+    E.sky = landingWorld(g, 0x4aa8c8, 0xffc27a, '#6fae4a');
+    const R = rng(33);
+    for (let i = 0; i < 60; i++) {
+      const a = R() * Math.PI * 2, d = 30 + R() * 160, x = Math.cos(a) * d, z = Math.sin(a) * d - 40;
+      if (R() < 0.5) { const f = new THREE.Mesh(new THREE.ConeGeometry(1.5 + R(), 3 + R() * 2, 7), lam('#3f8a34')); f.position.set(x, 1.5, z); g.add(f); }
+      else { const tr = grp(g, x, 0, z); box(tr, 0.8, 9, 0.8, '#7a5a34', 0, 4.5, 0); for (let k = 0; k < 5; k++) { const lf = box(tr, 5, 0.3, 1.2, '#4c9a3a', 0, 9, 0); lf.rotation.y = k * Math.PI / 5; lf.rotation.z = 0.25; } }
+    }
+    const volcano = new THREE.Mesh(new THREE.ConeGeometry(120, 160, 24), lam('#6a4a3a')); volcano.position.set(-300, 70, -600); g.add(volcano);
+    const lava = glowSprite('rgba(255,180,80,1)', 'rgba(255,80,20,0.5)', 90); lava.position.set(-300, 152, -600); g.add(lava);
+    E.astro = makeAstronaut(); g.add(E.astro.group); E.astro.group.visible = false;
+    E.girl = makeGirl(); g.add(E.girl.g);
+    E.uni = makeUnicorn(); g.add(E.uni.g);
+    E.dino = makeDino(); E.dino.g.position.set(-14, 0, -6); E.dino.g.rotation.y = 0.9; g.add(E.dino.g);
+    E.chicks = ['#c8742c', '#e0a050', '#9a5a2a', '#d88a3a', '#b8682a'].map((c, i) => { const ch = makeDinoChicken(c); ch.g.scale.setScalar(1.1); g.add(ch.g); ch.a = i * 1.3; ch.r = 2.5 + i * 0.7; return ch; });
+    E.lines = [[0.5, 'A warm jungle planet with a smoking volcano...'], [6, 'The rocket lands with a thump.'], [10, 'Someone is coming! A girl with brown hair and brown eyes!'], [15, 'She has a unicorn... and a dinosaur!'], [20, 'And those are... dinosaur chickens! 🐔🦖'], [24.5, `"Welcome, ${pilot}! Do you want to play?" 🦄`]];
+    E.sfx = [[0.5, 'pad'], [12, 'neigh'], [16, 'roar'], [20, 'cluck'], [21.5, 'cluck'], [23, 'cluck'], [25, 'fanfare'], [27, 'neigh']];
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
     E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
@@ -619,6 +788,64 @@ function updateEnding(E, lt, dt) {
     E.earth.userData.globe.rotation.y += dt * 0.02; E.earth.userData.clouds.rotation.y += dt * 0.026;
     R.position.set(0, lerp(80, -40, k), lerp(-200, 200, k)); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -0.3, 1).normalize());
     camera.position.set(40, 30, R.position.z - 60); camera.lookAt(R.position.clone().add(V(0, -30, 80)));
+  } else if (E.landing) {
+    // The rocket comes down on its flame, kicks up dust, and the pilot climbs out
+    const land = smooth(Math.min(1, lt / 8)), ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
+    R.position.set(0, ry, 0); R.quaternion.identity(); R.scale.setScalar(1); R.rotation.set(0, 0, 0);
+    flicker(rocket.flame2, lt < 8.2 ? 0.8 : 0, t);
+    rocket.astro.group.visible = lt < 10;
+    if (lt > 7.4 && lt < 9 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, E.id === 'baby' ? 0xffd6ea : 0xc8b090); }
+    const A = E.astro; A.group.visible = lt >= 10 && (E.id !== 'baby' || lt < 19.5);
+    const w = smooth(seg(lt, 10, 12.5));
+    A.group.position.set(lerp(1.6, 4, w), 0, lerp(1.6, 4, w)); A.group.rotation.y = 0.7;
+    A.arms[1].rotation.z = lt > 12.5 && lt < 15 ? 2.6 + Math.sin(lt * 9) * 0.35 : 0;
+    if (E.id === 'baby') {
+      // Shrinking, with sparkles swirling around, into a baby
+      const sh = smooth(seg(lt, 14.5, 19.5));
+      A.group.scale.setScalar(lerp(1, 0.4, sh));
+      E.twinkles.forEach((s2, i) => { s2.visible = lt > 14 && lt < 20.5; const a = lt * 3 + i * 0.63; s2.position.set(4 + Math.cos(a) * 1.1, 0.4 + (i % 5) * 0.35 + Math.sin(lt * 4 + i) * 0.1, 4 + Math.sin(a) * 1.1); });
+      const B = E.baby; B.g.visible = lt >= 19.5;
+      B.g.rotation.y = 0.7 + Math.sin(lt * 1.5) * 0.3; B.g.position.y = Math.abs(Math.sin(lt * 5)) * 0.06;
+      B.arms.forEach((a, i) => { a.rotation.x = -1.2 + Math.sin(lt * 7 + i * 2) * 0.6; });
+      B.head.rotation.z = Math.sin(lt * 2) * 0.15;
+      E.bubbles.forEach((b, i) => { b.position.y += dt * (1 + (i % 3)); if (b.position.y > 30) b.position.y = 0; });
+      const age = lt < 14.5 ? 9 : lerp(9, 1 / 12, sh);
+      hudEl.textContent = `PILOT AGE      ${age > 1 ? Math.ceil(age) + ' years' : '1 month'}`;
+      if (lt < 8) { camera.position.set(45, 14, 70); camera.lookAt(0, ry + 26, 0); }
+      else if (lt < 11) { camera.position.set(30, 8, 44); camera.lookAt(0, 10, 0); }
+      else if (lt < 17) { camera.position.set(8.5, 2.6, 12); camera.lookAt(4, 1.2, 4); }
+      else { const k = seg(lt, 17, 30); camera.position.set(lerp(6.2, 6.6, k), lerp(1.3, 1.8, k), lerp(7.6, 9.4, k)); camera.lookAt(4, 0.5, 4); }
+    } else {
+      const G = E.girl, U = E.uni, D = E.dino, walk = smooth(seg(lt, 9.5, 15)), party = lt > 24.5;
+      const hop = (k) => party ? Math.abs(Math.sin(lt * 6 + k)) * 0.35 : 0;
+      G.g.position.set(lerp(30, 6.2, walk), hop(0), lerp(26, 6.8, walk)); G.g.rotation.y = walk < 1 ? -2.3 : -2.4 + Math.sin(lt) * 0.1;
+      const gs = walk > 0 && walk < 1 ? Math.sin(lt * 10) * 0.6 : 0;
+      G.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * gs; });
+      G.arms[0].rotation.x = -gs; G.arms[1].rotation.z = (lt > 15 && lt < 18) || party ? -2.6 - Math.sin(lt * 9) * 0.35 : 0; G.arms[1].rotation.x = G.arms[1].rotation.z ? 0 : gs;
+      U.g.position.set(lerp(33, 8.4, walk), hop(1), lerp(25, 5.2, walk)); U.g.rotation.y = -2.2;
+      U.legs.forEach((l, i) => { l.rotation.x = walk > 0 && walk < 1 ? Math.sin(lt * 10 + i * 1.6) * 0.5 : 0; });
+      U.head.rotation.x = Math.sin(lt * 2) * 0.15;
+      // the long neck sways, then dips down to say hello
+      const dip = smooth(seg(lt, 15.5, 18)) * (1 - smooth(seg(lt, 22, 24)));
+      D.neck.forEach((n, i) => { n.rotation.x = -0.32 + Math.sin(lt * 0.8 + i * 0.4) * 0.04 + dip * 0.28; });
+      D.g.position.y = party ? Math.abs(Math.sin(lt * 3)) * 0.5 : 0;
+      E.chicks.forEach((c, i) => {
+        const run = lt > 19.5;
+        c.a += dt * (run ? 1.6 : 0.3) * (i % 2 ? 1 : -1);
+        const cx = run ? 5 : 12, cz = run ? 9 : 14;
+        c.g.position.set(cx + Math.cos(c.a) * c.r, hop(i) * 0.6, cz + Math.sin(c.a) * c.r);
+        c.g.rotation.y = -c.a + (i % 2 ? 0 : Math.PI);
+        c.head.rotation.x = run ? 0 : Math.max(0, Math.sin(lt * 4 + i)) * 0.9;
+        c.legs.forEach((l, k) => { l.rotation.x = run ? Math.sin(lt * 18 + k * 3) * 0.7 : 0; });
+      });
+      hudEl.textContent = '';
+      if (lt < 8) { camera.position.set(45, 14, 70); camera.lookAt(0, ry + 26, 0); }
+      else if (lt < 10) { camera.position.set(30, 8, 44); camera.lookAt(0, 10, 0); }
+      else if (lt < 15) { camera.position.set(17, 4, 26); camera.lookAt(lerp(14, 6, walk), 1.5, lerp(14, 6, walk)); }
+      else if (lt < 19.5) { camera.position.set(24, 9, 30); camera.lookAt(-4, 6, 0); }
+      else if (lt < 24) { camera.position.set(13, 2.4, 19); camera.lookAt(5, 0.6, 9); }
+      else { camera.position.set(lerp(18, 24, seg(lt, 24, 30)), 6, lerp(24, 30, seg(lt, 24, 30))); camera.lookAt(2, 3, 4); }
+    }
   } else if (E.id === 'whale') {
     const w = E.whale.g, k = seg(lt, 4, 30);
     w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
@@ -644,9 +871,9 @@ function updateEnding(E, lt, dt) {
 // ---------- The film: everything is worked out from the time, so skipping ahead just works ----------
 const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_OUT = 72, END = 80, FIN = 110;
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
-const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86;
-const stops = () => ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
-const finT = () => ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
+const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34;
+const stops = () => ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const finT = () => ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -684,6 +911,18 @@ function makeEvents() {
       [23, () => caption('The rocket is not going anywhere today.', 4.5)],
       [28, () => caption(`${pilot} climbs out and waves.`, 4.5)],
       [33, () => { caption('Maybe next time! 🔧', 5); speak('Maybe next time!'); }],
+    );
+  } else if (ending.id === 'mum') {
+    // Mum flies in on a jetpack with a failed test, and the launch is off
+    list = ev.filter(([at]) => at <= 14);
+    list.push(
+      [14.6, () => { caption("Wait... what's that in the sky?!", 3); SFX.jet(); }],
+      [16, () => { big('HOLD!'); caption('HOLD THE LAUNCH!', 3); speak('Hold the launch!'); SFX.powerdown(); }],
+      [17.5, () => { big(''); caption(`It's ${pilot}'s mum! And she's FLYING!`, 3.5); }],
+      [19.5, () => { caption('"I found your test... you got an F!" 📝', 4); speak('I found your test. You got an F!', 1.35); }],
+      [23, () => { caption('"No rocket trips until you study!"', 3.5); speak('No rocket trips until you study!', 1.35); SFX.wahwah(); }],
+      [26, () => { caption(`Mum flies ${pilot} home to study more. 📚`, 4); SFX.jet(); }],
+      [30, () => caption('Maybe next time... after the homework! ✏️', 4)],
     );
   } else if (ending.id === 'eaten') {
     // No slingshot: the black hole pulls the rocket in
@@ -723,12 +962,12 @@ function film(dt) {
   let engine = 0, dull = 0;
   shake = 0;
   rocket.astro.arms[1].rotation.z = 0; rocket.astro.arms[1].rotation.x = 0;
-  const fizz = ending.id === 'fizzle', eaten = ending.id === 'eaten';
-  if (fizz && t >= FIZZ_END) { if (state === 'fly') finish(); }
-  else if (t < SPACE || fizz) {
+  const fizz = ending.id === 'fizzle', eaten = ending.id === 'eaten', mum = ending.id === 'mum', early = fizz || mum;
+  if (early && t >= (fizz ? FIZZ_END : MUM_END)) { if (state === 'fly') finish(); }
+  else if (t < SPACE || early) {
     scenery('pad');
     R.visible = true; R.scale.setScalar(1); R.quaternion.identity();
-    const y = fizz ? 0 : rocketY(t);
+    const y = early ? 0 : rocketY(t);
     R.position.set(0, y + 0.8, 0);
     if (fizz) {
       // a wobble after the bang, the nose cone popping off, and the pilot climbing out
@@ -742,16 +981,17 @@ function film(dt) {
     }
     arm.rotation.y = -smooth(seg(t, 9.5, 13)) * 1.3;
     engine = t < 13 ? 0 : t < LIFTOFF ? lerp(0.25, 0.85, smooth(seg(t, 13, LIFTOFF))) : 1;
+    if (mum) engine = t < 13 ? 0 : t < 16 ? lerp(0.25, 0.6, seg(t, 13, 16)) : 0;
     if (fizz) engine = t < 13 ? 0 : t < 16.5 ? (Math.sin(t * 23) > 0.2 ? 0.25 + Math.random() * 0.3 : 0.02) : 0;
     if (t > SEP && t < SEP + 1.2) engine = 0;
     // stage one falls away, tumbling
-    if (t > SEP && !fizz) {
+    if (t > SEP && !early) {
       const k = t - SEP;
       rocket.stage1.position.set(k * 1.5, -(rocketY(t) - rocketY(SEP)) + 30 * k - 6 * k * k, k * 0.8);
       rocket.stage1.rotation.set(k * 0.6, 0, k * 0.4);
     } else { rocket.stage1.position.set(0, 0, 0); rocket.stage1.rotation.set(0, 0, 0); }
-    flicker(rocket.flame1, t > SEP && !fizz ? 0 : engine, t);
-    flicker(rocket.flame2, t > SEP + 1.2 && !fizz ? 1 : 0, t);
+    flicker(rocket.flame1, t > SEP && !early ? 0 : engine, t);
+    flicker(rocket.flame2, t > SEP + 1.2 && !early ? 1 : 0, t);
     if (fizz && t > 14 && t < 34 && Math.random() < dt * 14) puff(V((Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3), V((Math.random() - 0.5) * 2, 3 + Math.random() * 3, (Math.random() - 0.5) * 2), 2.5, 2.5, 5, t > 17.5 ? 0x2a2a2a : 0x555555);
     rocket.light.intensity = engine * 3.5;
     // the sky darkens as the rocket climbs
@@ -775,6 +1015,30 @@ function film(dt) {
     }
     else if (t < 13) { camera.position.set(26, 7, 36); camera.lookAt(-2, 17, 0); }
     else if (t < LIFTOFF) { camera.position.set(38, 3, 48); camera.lookAt(0, 13, 0); shake = smooth(seg(t, 15, LIFTOFF)) * 0.35; }
+    else if (mum) {
+      if (!mumObj) { mumObj = makeMum(); scene.add(mumObj.g); }
+      const M = mumObj, arrive = smooth(seg(t, 14.6, 17.5)), leave = smooth(seg(t, 25.5, MUM_END));
+      const hover = V(2.6, 22.2, 4.2), from = V(-160, 70, 90), away = V(-220, 90, -160);
+      const mp = t < 25.5 ? from.clone().lerp(hover, arrive) : hover.clone().lerp(away, leave);
+      mp.y += Math.sin(t * 3) * 0.12;
+      M.g.position.copy(mp); M.g.visible = t > 14.3;
+      M.g.rotation.set(arrive < 1 || leave > 0 ? 0.5 : 0.05, t < 25.5 ? (arrive < 1 ? 2.1 : -0.6) : -2.3, 0);
+      M.flames.forEach(f => flicker(f, 1, t));
+      M.legs.forEach((l, i) => { l.rotation.x = 0.3 + (i ? 0.1 : -0.1) * Math.sin(t * 4); });
+      // waving the test about
+      M.arms[1].rotation.x = t > 19 && t < 23.5 ? -2.4 + Math.sin(t * 7) * 0.3 : -0.4;
+      M.arms[0].rotation.x = t > 23 ? -0.9 : -0.3;
+      // she scoops the pilot out of the cockpit
+      const grabbed = t > 23.8;
+      M.kid.group.visible = grabbed; rocket.astro.group.visible = !grabbed;
+      rocket.bubble.rotation.x = Math.PI / 2 - 0.25 - 1.3 * smooth(seg(t, 22.5, 23.6));
+      if (grabbed) M.kid.arms[1].rotation.z = 2.6 + Math.sin(t * 9) * 0.3;
+      if (t < 14.6) { camera.position.set(38, 3, 48); camera.lookAt(0, 13, 0); }
+      else if (t < 17.5) { camera.position.set(48, 18, 62); camera.lookAt(mp.clone().lerp(V(0, 18, 0), 0.4)); }
+      else if (t < 25.5) { camera.position.set(6.5, 23.8, 13); camera.lookAt(1.4, 22.6, 3); }
+      else { camera.position.set(34, 16, 46); camera.lookAt(mp.clone().lerp(V(0, 15, 0), 0.25)); }
+      shake = t > 13 && t < 16 ? 0.15 : 0;
+    }
     else if (fizz) {
       if (t < 23) { camera.position.set(38, 3, 48); camera.lookAt(0, 13, 0); shake = t < 18.5 ? 0.25 : 0; }
       else if (t < 34) { const hd = V(0, 22.7 + rocket.astro.group.position.y - 8.9, 1.9); camera.position.set(1.2, 24, 8.5); camera.lookAt(hd); }
@@ -785,8 +1049,8 @@ function film(dt) {
     else { camera.position.set(28, y + 34, 28); camera.lookAt(0, y + 6, 0); shake = 0.06; }
     if (t > 9 && t < SEP) rocket.astro.head.rotation.y = Math.sin(t * 2) * 0.2;
     dull = smooth(y / 450);
-    const speed = t < LIFTOFF || fizz ? 0 : Math.round(4.2 * (t - LIFTOFF) * 3.6 * 10);
-    hudEl.textContent = hudLines(`${(y * 0.1).toFixed(1)} km`, `${speed} km/h`, fizz && t > 14.3 ? 'ENGINE         FAULT!' : t > SEP ? 'STAGE 1        SEPARATED' : '');
+    const speed = t < LIFTOFF || early ? 0 : Math.round(4.2 * (t - LIFTOFF) * 3.6 * 10);
+    hudEl.textContent = hudLines(`${(y * 0.1).toFixed(1)} km`, `${speed} km/h`, mum && t > 16 ? 'LAUNCH         ON HOLD' : fizz && t > 14.3 ? 'ENGINE         FAULT!' : t > SEP ? 'STAGE 1        SEPARATED' : '');
   } else if (t < BH) {
     scenery('space');
     const lt = t - SPACE;
@@ -871,7 +1135,7 @@ function film(dt) {
     scenery('end');
     const lt = t - END;
     R.visible = true; R.scale.setScalar(ending.id === 'aliens' ? 0.25 : ending.id === 'whale' ? 0.35 : 1); rocket.stage1.visible = false;
-    engine = 0.35; dull = 0.9;
+    engine = endScene.landing ? (lt < 8.2 ? 0.7 : 0) : 0.35; dull = endScene.landing ? 0.35 : 0.9;
     flicker(rocket.flame2, ending.id === 'aliens' && lt > 16 ? 0.2 : 0.8, t);
     updateEnding(endScene, lt, dt);
     hudEl.textContent = '';
@@ -894,7 +1158,7 @@ function drawFound() {
 function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
-  document.getElementById('end-title').textContent = ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -904,11 +1168,12 @@ function begin() {
   ensureAudio();
   if (window.speechSynthesis) speechSynthesis.cancel();
   if (endScene) { scene.remove(endScene.g); endScene = null; }
+  if (mumObj) { scene.remove(mumObj.g); mumObj = null; }
   ending = pickEnding();
   events = makeEvents(); t = 0; state = 'fly'; shown = '';
   rocket.stage1.visible = true; rocket.flame2.visible = false;
   rocket.tip.position.set(0, 17.8, 0); rocket.tip.rotation.set(0, 0, 0); rocket.bubble.rotation.x = Math.PI / 2 - 0.25;
-  rocket.astro.group.position.y = 8.9; rocket.astro.arms[0].rotation.z = 0; rocket.group.rotation.set(0, 0, 0);
+  rocket.astro.group.position.y = 8.9; rocket.astro.arms[0].rotation.z = 0; rocket.group.rotation.set(0, 0, 0); rocket.astro.group.visible = true;
   fadeEl.style.transition = 'none'; fadeEl.style.opacity = 0;
   for (const p of puffs) p.s.visible = false;
   document.getElementById('start').hidden = true; document.getElementById('end').hidden = true; document.getElementById('ctrls').hidden = false;
