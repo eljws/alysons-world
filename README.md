@@ -9,7 +9,7 @@ Blocky 3D worlds you can play in the browser, on a computer, phone or tablet. Wa
 | 🐷 **Alyson's World** | https://eljws.github.io/alysons-world/ | Rolling hills with pigs, cows, people and baby ducks |
 | 🚀 **New World** | https://eljws.github.io/alysons-world/new-world/ | A space station above Earth, with low gravity and a treasure asteroid |
 | 🧟 **Zombie Town** | https://eljws.github.io/alysons-world/zombies/ | A ruined town at dusk: hide in the camp and bonk the zombies |
-| 🌊 **Splash Park** | https://eljws.github.io/alysons-world/waterslide/ | A water park: climb the tower, ride three slides, float down the lazy river |
+| 🌊 **Splash Park** | https://eljws.github.io/alysons-world/waterslide/ | A water park: ride four slides (including a super-fast rainbow slide on a unicorn into the 26-block-deep pool) and float down the lazy river |
 
 Each world saves on its own, so playing one never changes another.
 
