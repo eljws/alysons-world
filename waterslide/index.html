@@ -151,13 +151,14 @@
     <button class="btn" id="sound" title="Sound on or off" aria-label="Sound on or off">🔊</button>
     <button class="btn" id="home" title="Go home" aria-label="Go home">🏠</button>
     <button class="btn" id="slideland" title="Go to Slide Land" aria-label="Go to Slide Land">🌈</button>
+    <button class="btn" id="rocket" title="Go to the space slides" aria-label="Go to the space slides">🚀</button>
     <button class="btn" id="reset" title="Start a new world" aria-label="Start a new world">↺</button>
   </div>
 </div>
 
 <div id="label"></div>
 <div id="hotbar" role="toolbar" aria-label="Blocks"></div>
-<div id="hint"><b>WASD</b> walk · <b>Space</b> jump<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br>Climb a tower and <b>walk into a slide</b>!<br><b>🌈</b> button: go to Slide Land<br><b>1–9</b> pick a block · <b>F</b> camera</div>
+<div id="hint"><b>WASD</b> walk · <b>Space</b> jump<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br>Climb a tower and <b>walk into a slide</b>!<br><b>🌈</b> Slide Land · <b>🚀</b> space slides<br><b>1–9</b> pick a block · <b>F</b> camera</div>
 <div id="stick" aria-hidden="true"><div id="knob"></div></div>
 <button id="jump" aria-label="Jump">JUMP</button>
 
@@ -326,7 +327,19 @@ SLIDES.push(
   { color: BLUE, land: true, g: 18, max: 15, name: 'Corkscrew', pillar: [186, 56], ctrl: lanePts(172.5, 20.5, 1, 182, 'corkscrew') },
   { color: PURPLE, land: true, g: 18, max: 15, name: 'Long Wiggle', ctrl: lanePts(172.5, 14.5, 1, 198, 'long') },
   { lift: true, ctrl: [V3(166.5, 32, 11.5), V3(166.5, 48, 11.5), V3(166.5, 63.4, 11.5), V3(166.5, 63.5, 13), V3(166.5, 63, 14.5)] },
+  // Space slides: a steep drop, a ramp curving up, and then you are fired into space and splash down far away
+  { color: ORANGE, g: 30, max: 22, name: 'Rocket Slide', launch: { apex: 360, land: V3(160.5, 31, 111.5) },
+    ctrl: [V3(102.5, 59, 28.5), V3(102.5, 58.6, 31), V3(102.5, 52, 36), V3(102.5, 42, 42), V3(102.5, 36, 47), V3(102.5, 35.5, 50), V3(102.5, 37, 54), V3(102.5, 41, 57), V3(102.5, 46, 59)] },
+  { lift: true, ctrl: [V3(102.5, 32, 18.5), V3(102.5, 46, 18.5), V3(102.5, 59.4, 18.5), V3(102.5, 59.5, 20), V3(102.5, 59, 21.5)] },
+  { color: PURPLE, g: 30, max: 22, name: 'Comet Slide', launch: { apex: 330, land: V3(70.5, 31, 76.5) },
+    ctrl: [V3(6.5, 59, 103.5), V3(6.5, 58.6, 101), V3(6.5, 52, 96), V3(6.5, 42, 90), V3(6.5, 36, 85), V3(6.5, 35.5, 82), V3(6.5, 37, 78), V3(6.5, 41, 75), V3(6.5, 46, 73)] },
+  { lift: true, ctrl: [V3(6.5, 32, 115.5), V3(6.5, 46, 115.5), V3(6.5, 59.4, 115.5), V3(6.5, 59.5, 114), V3(6.5, 59, 112.5)] },
 );
+// Launch towers: [x0, x1, z0, z1] of the platform, the lift tube's middle, the side its door faces, and the slide start
+const LAUNCH_TOWERS = [
+  { x0: 98, x1: 106, z0: 20, z1: 28, tube: [102, 18], door: [103, 18], exit: [102, 20], start: [102.5, 28.5] },
+  { x0: 2, x1: 10, z0: 104, z1: 112, tube: [6, 115], door: [6, 116], exit: [6, 112], start: [6.5, 103.5] },
+];
 for (const S of SLIDES) {
   const curve = new THREE.CatmullRomCurve3(S.ctrl);
   S.len = curve.getLength();
@@ -464,6 +477,22 @@ function generate() {
   fill(95, 108, G, G + 12, 98, 108, AIR);
   fill(95, 108, G - 1, G - 1, 98, 108, TILE);
   for (const [x, z] of JETS) world[idx(x, G - 1, z)] = BLUE;
+  // The two space-slide towers: starry stilts, a platform 26 blocks up, and a glass lift
+  for (const T of LAUNCH_TOWERS) {
+    for (const x of [T.x0, T.x1]) for (const z of [T.z0, T.z1]) for (let y = G; y < 58; y++) world[idx(x, y, z)] = (y >> 1) % 2 ? PURPLE : TILE;
+    fill(T.x0, T.x1, 58, 58, T.z0, T.z1, PURPLE);
+    for (let x = T.x0; x <= T.x1; x++) for (let z = T.z0; z <= T.z1; z++) {
+      if (!(x === T.x0 || x === T.x1 || z === T.z0 || z === T.z1)) continue;
+      if (Math.hypot(x + 0.5 - T.start[0], z + 0.5 - T.start[1]) < 2.2 || (x === T.exit[0] && z === T.exit[1])) continue;
+      world[idx(x, 59, z)] = (x + z) % 2 ? ORANGE : YELLOW;
+    }
+    const [tx, tz] = T.tube;
+    for (let y = G; y <= 61; y++) for (let x = tx - 1; x <= tx + 1; x++) for (let z = tz - 1; z <= tz + 1; z++) if (y === 61 || x !== tx || z !== tz) world[idx(x, y, z)] = GLASS;
+    fill(T.door[0], T.door[0], G, G + 1, T.door[1], T.door[1], AIR);
+    const ex = T.exit[0], ez = tz + (T.exit[1] > tz ? 1 : -1);
+    fill(ex, ex, 59, 60, ez, ez, AIR);
+    world[idx(tx, G - 1, tz)] = RAINBOW;
+  }
   buildSlides();
   // Lifeguard chairs: a tall white seat with an umbrella, at every pool
   for (const [x, z] of LIFEGUARDS) {
@@ -476,7 +505,7 @@ function generate() {
   for (let x = 52; x < 90; x += 4) if (get(x, G, 94) === AIR && get(x, G, 95) === AIR) { world[idx(x, G, 94)] = LOUNGE; world[idx(x, G, 95)] = LOUNGE; }
   // Palm trees and beach umbrellas
   const Rn = rng(SEED);
-  const clearSpot = (x, z) => x > 2 && z > 2 && x < W - 3 && z < D - 3 && !riverFlow(x, z) && !(x > 38 && x < 96 && z > 22 && z < 98) && !(x > 13 && x < 54 && z > 13 && z < 64) && x < 106 && !(x > 92 && z > 96) && !(x > 13 && x < 43 && z > 63 && z < 93) && get(x, G - 1, z) === GRASS && topY(x, z) === G;
+  const clearSpot = (x, z) => x > 2 && z > 2 && x < W - 3 && z < D - 3 && !riverFlow(x, z) && !(x > 38 && x < 96 && z > 22 && z < 98) && !(x > 13 && x < 54 && z > 13 && z < 64) && x < 106 && !(x > 92 && z > 96) && !(x > 93 && z < 72) && !(x < 13 && z > 66) && !(x > 13 && x < 43 && z > 63 && z < 93) && get(x, G - 1, z) === GRASS && topY(x, z) === G;
   let palms = 0;
   for (let n = 0; n < 4000 && palms < 34; n++) {
     const x = Math.floor(Rn() * W), z = Math.floor(Rn() * D);
@@ -518,6 +547,7 @@ const SKY = 0x7fd3ff;
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 55, 140);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
+const SKY_COL = new THREE.Color(SKY), SPACE_COL = new THREE.Color(0x03040c);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x7f8c70, 0.8));
 const sunLight = new THREE.DirectionalLight(0xffffff, 0.5); sunLight.position.set(0.4, 1, 0.3); scene.add(sunLight);
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -900,6 +930,7 @@ const SOUNDS = {
   zoom() { voice('sine', 500, 1400, 1.2, 0.2, 0, 0, [9, 40]); voice('triangle', 900, 2000, 1.0, 0.08, 0, 0.1); },
   whistle() { voice('square', 2500, 2700, 0.4, 0.06, 4200, 0, [32, 140]); },
   boing() { voice('sine', 300, 900, 0.25, 0.2); },
+  rumble() { crunch(1.4, 0.5, 120); voice('sawtooth', 70, 40, 1.4, 0.15, 300); },
   splash() { crunch(0.45, 0.6, 1400); crunch(0.3, 0.5, 400); },
   treasure() { voice('triangle', 988, 990, 0.15, 0.2); voice('triangle', 1319, 1320, 0.35, 0.2, 0, 0.12); voice('triangle', 1976, 1980, 0.4, 0.12, 0, 0.26); },
 };
@@ -1273,7 +1304,7 @@ function defaultMobs() {
 }
 // Hand the slides out to riders (only the host moves them)
 function assignRiders() {
-  const slides = SLIDES.map((S, i) => [S, i]).filter(([S]) => !S.lift).map(([, i]) => i);
+  const slides = SLIDES.map((S, i) => [S, i]).filter(([S]) => !S.lift && !S.launch).map(([, i]) => i);
   const riders = mobs.filter(m => m.kind === 'person' && SWIM.has(m.variant) && !m.loop).sort((a, b) => (b.wantsRide ? 1 : 0) - (a.wantsRide ? 1 : 0));
   const taken = new Set(mobs.filter(m => m.loop).map(m => m.loop.slide));
   for (const i of slides) {
@@ -1285,9 +1316,9 @@ function assignRiders() {
 }
 if (saved && Array.isArray(saved.mobs)) {
   for (const m of saved.mobs) if (KIND[m[0]]) new Mob(m[0], OLD_LOOKS[m[1]] || m[1], m[2], m[3], m[4]);
-  if (saved.player) player.pos.set(saved.player[0], saved.player[1], saved.player[2]);
+  if (saved.player && saved.player[1] < H) player.pos.set(saved.player[0], saved.player[1], saved.player[2]);
 } else defaultMobs();
-if (!saved || !saved.player) player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5);
+if (!saved || !saved.player || saved.player[1] >= H) player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5);
 assignRiders();
 
 function save() {
@@ -1371,7 +1402,7 @@ function checkRideStart() {
     const p = S.pts[0];
     if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.1 && Math.abs(player.pos.y - p.y) < 1.4) {
       ride = { S, s: 0, v: 4, trail: 0 };
-      if (S.lift) SOUNDS.pop(); else { if (S.rainbow) { SOUNDS.zoom(); SOUNDS.sparkle(); } else SOUNDS.wheee(); startMusic(); if (net.amHost) startChase(S); }
+      if (S.lift) SOUNDS.pop(); else { if (S.rainbow) { SOUNDS.zoom(); SOUNDS.sparkle(); } else SOUNDS.wheee(); startMusic(); if (net.amHost && !S.launch) startChase(S); }
       return;
     }
   }
@@ -1386,7 +1417,50 @@ function startChase(S) {
   });
 }
 const rideTan = new THREE.Vector3();
+// Up through the clouds into space, a float and a spin, a flip, then all the way back down into a pool
+function say(text) { label.textContent = text; label.style.opacity = 1; clearTimeout(labelTimer); labelTimer = setTimeout(() => { label.style.opacity = 0; }, 2200); }
+let helmetMesh = null;
+function spaceHelmet(on) {
+  if (helmetMesh) { helmetMesh.parent && helmetMesh.parent.remove(helmetMesh); helmetMesh = null; }
+  if (!on) return;
+  helmetMesh = new THREE.Mesh(UNIT, new THREE.MeshLambertMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.3, depthWrite: false }));
+  helmetMesh.scale.set(0.68, 0.68, 0.68); helmetMesh.position.y = 0.25; helmetMesh.renderOrder = 3; player.model.head.add(helmetMesh);
+}
+const UP = 4.5, FLOAT = 3, DOWN = 5.5;
+function updateSpace(dt) {
+  const sp = ride.space, L = ride.S.launch, m = player.model;
+  const last = player.pos.clone();
+  sp.t += dt;
+  const t = sp.t;
+  if (t >= UP + FLOAT + DOWN) {
+    player.pos.set(L.land.x, L.land.y + 3, L.land.z); player.vel.set(0, -12, 0); fling.set(0, 0, 0);
+    m.group.rotation.x = 0; spaceHelmet(false); stopMusic(); say('💦 Splashdown!');
+    ride = null; rideCool = 1.5; lastRide = tAll;
+    return;
+  }
+  const h = smooth(Math.min(1, t / (UP + FLOAT + DOWN)));
+  let y;
+  if (t < UP) y = sp.p0.y + (L.apex - sp.p0.y) * (1 - Math.pow(1 - t / UP, 3));
+  else if (t < UP + FLOAT) { y = L.apex + Math.sin((t - UP) * 2) * 1.5; if (!sp.wow) { sp.wow = true; say('✨ Wow, space!'); SOUNDS.sparkle(); } }
+  else { const u = (t - UP - FLOAT) / DOWN; y = L.apex - (L.apex - L.land.y - 3) * smooth(u); }
+  player.pos.set(sp.p0.x + (L.land.x - sp.p0.x) * h, y, sp.p0.z + (L.land.z - sp.p0.z) * h);
+  player.vel.subVectors(player.pos, last).divideScalar(Math.max(dt, 1e-3));
+  // Spin while floating, one big flip on the way down
+  if (t > UP && t < UP + FLOAT) player.yaw += dt * 2.2;
+  m.group.rotation.x = t > UP + FLOAT ? Math.min(1, (t - UP - FLOAT) / 1.2) * Math.PI * 2 : 0;
+  m.group.position.copy(player.pos); m.group.rotation.y = player.yaw;
+  m.legs.forEach(l => { l.rotation.x = 0; l.rotation.z = 0; }); m.arms.forEach(a => { a.rotation.x = -2.9; });
+  if (!firstPerson) camPitch += (0.85 - camPitch) * Math.min(1, dt * 1.5);
+  ride.trail -= dt;
+  if (ride.trail <= 0 && t < UP + 1) {
+    ride.trail = 0.02;
+    const c = new THREE.Mesh(UNIT, trailMats[Math.floor(Math.random() * trailMats.length)].clone()); c.scale.setScalar(0.25 + Math.random() * 0.2);
+    c.position.copy(player.pos).add(new THREE.Vector3((Math.random() - 0.5), Math.random() - 0.8, (Math.random() - 0.5))); scene.add(c);
+    fx.push({ o: c, vel: new THREE.Vector3((Math.random() - 0.5) * 2, -3, (Math.random() - 0.5) * 2), life: 1.2, max: 1.2, grav: 0 });
+  }
+}
 function updateRide(dt) {
+  if (ride.space) { updateSpace(dt); return; }
   const S = ride.S, n = S.pts.length;
   // Faster the further down you have come
   ride.v = S.lift ? 7 : Math.min(S.max || 13, Math.sqrt(16 + (S.g || 16) * Math.max(0, S.pts[0].y - player.pos.y)));
@@ -1398,6 +1472,7 @@ function updateRide(dt) {
     player.pos.copy(b);
     rideUni.group.visible = false; player.model.legs.forEach(l => { l.rotation.z = 0; });
     if (S.lift) { player.vel.set(0, 0, 0); ride = null; rideCool = 1.5; return; }
+    if (S.launch) { ride.space = { t: 0, p0: b.clone(), flip: 0 }; SOUNDS.zoom(); SOUNDS.rumble(); say('🚀 To space!'); spaceHelmet(true); return; }
     stopMusic();
     const fl = S.fling || 0.75;
     fling.set(rideTan.x * ride.v * fl, 0, rideTan.z * ride.v * fl); player.vel.y = 3.5;
@@ -1617,6 +1692,12 @@ document.getElementById('home').addEventListener('click', () => {
 document.getElementById('slideland').addEventListener('click', () => {
   ensureAudio(); if (ride) return;
   player.pos.set(166.5, G, 7.5); player.vel.set(0, 0, 0); camYaw = Math.PI; SOUNDS.sparkle();
+});
+let rocketNext = 0;
+document.getElementById('rocket').addEventListener('click', () => {
+  ensureAudio(); if (ride) return;
+  const spots = [[105.5, 18.5, Math.PI / 2], [6.5, 118.5, 0]], [x, z, yaw] = spots[rocketNext]; rocketNext = 1 - rocketNext;
+  player.pos.set(x, G, z); player.vel.set(0, 0, 0); camYaw = yaw; SOUNDS.zoom();
 });
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('click', () => { ensureAudio(); soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔈'; if (!soundOn) stopMusic(); else if (ride && !ride.S.lift) startMusic(); });
@@ -1966,7 +2047,7 @@ function signTex(text, bg) {
   x.fillText(text, 256, 66, 470);
   return new THREE.CanvasTexture(c);
 }
-for (const [t, bg, x, y, z] of [['SPLASH PARK', '#3fa9f5', 65.5, G + 7, 23.5], ['SLIDE LAND', '#9a5ae0', 112.5, G + 6, 62.5], ['SNACKS', '#e63e3e', 158.5, G + 6, 90.5], ['DEEP POOL', '#3a8ae8', 28.5, G + 5, 62.5], ['SPLASH PAD', '#4cc35a', 101.5, G + 6, 97.5], ['MEGA TOWER', '#ff8c2a', 166.5, G + 5, 8.5]]) {
+for (const [t, bg, x, y, z] of [['SPLASH PARK', '#3fa9f5', 65.5, G + 7, 23.5], ['SLIDE LAND', '#9a5ae0', 112.5, G + 6, 62.5], ['SNACKS', '#e63e3e', 158.5, G + 6, 90.5], ['DEEP POOL', '#3a8ae8', 28.5, G + 5, 62.5], ['SPLASH PAD', '#4cc35a', 101.5, G + 6, 97.5], ['MEGA TOWER', '#ff8c2a', 166.5, G + 5, 8.5], ['ROCKET SLIDE', '#ff8c2a', 104.5, G + 5, 16.5], ['COMET SLIDE', '#9a5ae0', 6.5, G + 5, 118.5]]) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(t, bg), transparent: true }));
   sp.scale.set(6, 1.5, 1); sp.position.set(x, y, z); scene.add(sp);
 }
@@ -2020,6 +2101,35 @@ function updateCalls(dt) {
   SOUNDS.whistle();
 }
 
+// ---------- Space, high above the park ----------
+// A sea all around the island, stars, a ringed planet and a moon that only show up once you are high enough
+const sea = new THREE.Mesh(new THREE.SphereGeometry(6000, 64, 32), new THREE.MeshBasicMaterial({ color: 0x2a78c8 }));
+sea.position.set(W / 2, 20 - 6000, D / 2); scene.add(sea);
+const spaceSky = new THREE.Group(); spaceSky.visible = false; scene.add(spaceSky);
+const starMat = new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, color: 0xffffff, transparent: true, fog: false });
+{
+  const R = rng(91), pos = [];
+  for (let i = 0; i < 2500; i++) { const u = R() * 2 - 1, a = R() * Math.PI * 2, r = Math.sqrt(1 - u * u); pos.push(Math.cos(a) * r * 800, u * 800, Math.sin(a) * r * 800); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  spaceSky.add(new THREE.Points(g, starMat));
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(55, 32, 20), new THREE.MeshLambertMaterial({ color: 0xe8b86a, fog: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(75, 115, 48), new THREE.MeshBasicMaterial({ color: 0xd9c08a, side: THREE.DoubleSide, transparent: true, opacity: 0.75, fog: false }));
+  ring.rotation.x = 1.2; planet.add(ring);
+  planet.position.set(0.6, 0.35, -0.7).normalize().multiplyScalar(650); spaceSky.add(planet);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(28, 24, 16), new THREE.MeshLambertMaterial({ color: 0xcfcfd6, fog: false }));
+  moon.position.set(-0.7, 0.25, 0.45).normalize().multiplyScalar(600); spaceSky.add(moon);
+}
+let lastFar = 300;
+function updateSky() {
+  const y = camera.position.y, a = Math.max(0, Math.min(1, (y - 70) / 170));
+  scene.background.copy(SKY_COL).lerp(SPACE_COL, a); scene.fog.color.copy(scene.background);
+  const up = Math.max(0, y - 60);
+  scene.fog.near = 55 + up * 1.2; scene.fog.far = 140 + up * 2.4;
+  const far = Math.max(300, scene.fog.far + 150);
+  if (Math.abs(far - lastFar) > 20) { camera.far = far; camera.updateProjectionMatrix(); lastFar = far; }
+  spaceSky.visible = a > 0.02; starMat.opacity = a; spaceSky.position.copy(camera.position);
+}
+
 // ---------- Main loop ----------
 let last = performance.now(), tAll = 0, netT = 0, mobT = 0;
 function frame(now) {
@@ -2045,6 +2155,7 @@ function frame(now) {
   sparkleSets.forEach((m, k) => { m.opacity = 0.25 + 0.75 * Math.abs(Math.sin(tAll * 1.7 + k * 2.1)); });
   for (const c of clouds) { c.position.x += dt * 0.6; if (c.position.x > W + 40) c.position.x = -40; }
   updateCamera();
+  updateSky();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
