@@ -150,13 +150,14 @@
     <button class="btn" id="view" title="Switch camera (F)" aria-label="Switch camera">👁</button>
     <button class="btn" id="sound" title="Sound on or off" aria-label="Sound on or off">🔊</button>
     <button class="btn" id="home" title="Go home" aria-label="Go home">🏠</button>
+    <button class="btn" id="slideland" title="Go to Slide Land" aria-label="Go to Slide Land">🌈</button>
     <button class="btn" id="reset" title="Start a new world" aria-label="Start a new world">↺</button>
   </div>
 </div>
 
 <div id="label"></div>
 <div id="hotbar" role="toolbar" aria-label="Blocks"></div>
-<div id="hint"><b>WASD</b> walk · <b>Space</b> jump<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br>Climb the tower and <b>walk into a slide</b>!<br><b>1–9</b> pick a block · <b>F</b> camera</div>
+<div id="hint"><b>WASD</b> walk · <b>Space</b> jump<br><b>Drag</b> to look around<br><b>Click</b> to dig, build or pet<br>Climb a tower and <b>walk into a slide</b>!<br><b>🌈</b> button: go to Slide Land<br><b>1–9</b> pick a block · <b>F</b> camera</div>
 <div id="stick" aria-hidden="true"><div id="knob"></div></div>
 <button id="jump" aria-label="Jump">JUMP</button>
 
@@ -202,9 +203,10 @@ if (!window.THREE) {
 }
 
 // ---------- World data ----------
-const W = 128, D = 128, H = 72, WATER_LVL = 32;
-const AIR = 0, GRASS = 1, DIRT = 2, RAINBOW = 3, LOG = 4, LEAVES = 5, PLANKS = 6, SAND = 7, WATER = 8, TILE = 9, GLASS = 10, WOOL = 11, RED = 12, YELLOW = 13, BLUE = 14;
-const NAMES = { [GRASS]: 'Grass', [DIRT]: 'Dirt', [RAINBOW]: 'Rainbow', [LOG]: 'Wood', [LEAVES]: 'Leaves', [PLANKS]: 'Planks', [SAND]: 'Sand', [TILE]: 'Pool tiles', [GLASS]: 'Glass', [WOOL]: 'Pink wool', [RED]: 'Red slide', [YELLOW]: 'Yellow slide', [BLUE]: 'Blue slide' };
+// Wide enough for Slide Land, east of the lazy river
+const W = 208, D = 128, H = 72, WATER_LVL = 32;
+const AIR = 0, GRASS = 1, DIRT = 2, RAINBOW = 3, LOG = 4, LEAVES = 5, PLANKS = 6, SAND = 7, WATER = 8, TILE = 9, GLASS = 10, WOOL = 11, RED = 12, YELLOW = 13, BLUE = 14, ORANGE = 15, GREEN = 16, PURPLE = 17, LOUNGE = 18, AWNING = 19;
+const NAMES = { [GRASS]: 'Grass', [DIRT]: 'Dirt', [RAINBOW]: 'Rainbow', [LOG]: 'Wood', [LEAVES]: 'Leaves', [PLANKS]: 'Planks', [SAND]: 'Sand', [TILE]: 'Pool tiles', [GLASS]: 'Glass', [WOOL]: 'Pink wool', [RED]: 'Red', [YELLOW]: 'Yellow', [BLUE]: 'Blue', [ORANGE]: 'Orange', [GREEN]: 'Green', [PURPLE]: 'Purple', [LOUNGE]: 'Sun lounger', [AWNING]: 'Awning' };
 const world = new Uint8Array(W * H * D);
 const idx = (x, y, z) => x + z * W + y * W * D;
 const inB = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
@@ -234,6 +236,9 @@ function vnoise(x, z, s) {
 const G = 32; // you stand at this height on the ground
 const SPAWN = { x: 65, z: 21 };
 const POOL = { x0: 50, x1: 90, z0: 60, z1: 92 };
+// Where the lifeguard chairs stand (main pool, Deep Pool, kiddie pool, lagoon) and the splash-pad jets
+const LIFEGUARDS = [[92, 75], [39, 50], [37, 76], [157, 95], [205, 95]];
+const JETS = []; for (let x = 97; x <= 106; x += 3) for (let z = 100; z <= 106; z += 3) JETS.push([x, z]);
 function topY(x, z) { for (let y = H - 1; y >= 0; y--) if (solid(x, y, z)) return y + 1; return 1; }
 function fill(x0, x1, y0, y1, z0, z1, t) {
   for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (inB(x, y, z)) world[idx(x, y, z)] = t;
@@ -271,6 +276,57 @@ let SLIDES = [
   { lift: true, ctrl: [V3(47.5, 32, 21.5), V3(47.5, 50, 21.5), V3(47.5, 68.4, 21.5), V3(47.5, 68.5, 23), V3(47.5, 68, 24.5)] },
   { color: YELLOW, ctrl: [V3(60.5, 50, 49.5), V3(57, 49.6, 49.5), V3(52, 48, 49), V3(46.5, 45.5, 53), V3(44.5, 42.5, 61), V3(46, 39.5, 69), V3(50, 36.5, 75), V3(54, 34, 78.5), V3(58, 33.2, 80)] },
 ];
+// ---------- Slide Land: six long slides off the mega tower, down into the lagoon ----------
+const MEGA = { x0: 160, x1: 172, z0: 13, z1: 27, y: 62 };
+const LAGOON = { x0: 120, x1: 204, z0: 98, z1: 124 };
+const smooth = (t) => t * t * (3 - 2 * t);
+// dir -1 leaves the tower westward, +1 eastward, 0 straight off the south side; then the slide runs south in its own lane
+function lanePts(sx, sz, dir, lane, style) {
+  const top = MEGA.y + 1, P = [];
+  let z0;
+  if (dir) {
+    P.push(V3(sx, top, sz), V3(sx + dir * 2.5, top - 0.3, sz));
+    if (Math.abs(lane - sx) > 9) P.push(V3((sx + lane) / 2, top - 1.4, sz));
+    P.push(V3(lane - dir * 2.6, top - 2.4, sz + 0.4), V3(lane, top - 3.4, sz + 3), V3(lane, top - 4.2, sz + 6));
+    z0 = sz + 6;
+  } else { P.push(V3(sx, top, sz), V3(sx, top - 0.5, sz + 3)); z0 = sz + 3; }
+  const y0 = P[P.length - 1].y, y1 = 34, z1 = 104;
+  if (style === 'corkscrew') {
+    // Down a straight bit, two turns around a rainbow pillar, then on to the lagoon
+    const cx = lane + 4, cz = 56, r = 4;
+    for (let z = z0 + 3; z < cz; z += 3) P.push(V3(lane, y0 - (z - z0) * 0.3, z));
+    const ya = P[P.length - 1].y - 0.6;
+    for (let a = Math.PI; a >= -3 * Math.PI - 1e-6; a -= Math.PI / 10) {
+      const f = (Math.PI - a) / (4 * Math.PI);
+      P.push(V3(cx + r * Math.cos(a), ya - f * 12, cz + r * Math.sin(a)));
+    }
+    const yb = P[P.length - 1].y;
+    for (let z = cz + 3; z <= z1; z += 3) P.push(V3(lane, yb + (y1 - yb) * smooth((z - cz) / (z1 - cz)), z));
+    return P;
+  }
+  for (let z = z0 + 2; z <= z1; z += 2) {
+    const f = (z - z0) / (z1 - z0), u = z - z0;
+    let x = lane, e = f;
+    if (style === 'snake') { x += 2.5 * Math.sin(u / 5); }
+    else if (style === 'swoop') { x += 3 * Math.sin(u / 8); e = smooth(f); }
+    else if (style === 'wiggle') { x += 2 * Math.sin(u / 3.4); }
+    else if (style === 'zoom') { const k = f * 5, i = Math.min(4, Math.floor(k)); e = (i + smooth(Math.min(1, (k - i) * 1.6))) / 5; }
+    else if (style === 'long') { x += Math.sin(u / 4); e = 1 - Math.pow(1 - f, 1.6); }
+    // Straighten out near the end so every slide shoots you into the middle of the lagoon
+    x = lane + (x - lane) * (1 - smooth(Math.max(0, (f - 0.8) / 0.2)));
+    P.push(V3(x, y0 + (y1 - y0) * e, z));
+  }
+  return P;
+}
+SLIDES.push(
+  { color: RED, land: true, g: 18, max: 15, name: 'Ruby Snake', ctrl: lanePts(159.5, 14.5, -1, 124, 'snake') },
+  { color: ORANGE, land: true, g: 18, max: 15, name: 'Big Swoop', ctrl: lanePts(159.5, 20.5, -1, 136, 'swoop') },
+  { color: YELLOW, land: true, g: 18, max: 15, name: 'Wiggler', ctrl: lanePts(159.5, 26.5, -1, 148, 'wiggle') },
+  { color: GREEN, land: true, g: 22, max: 17, name: 'Zoomer', ctrl: lanePts(166.5, 27.5, 0, 166, 'zoom') },
+  { color: BLUE, land: true, g: 18, max: 15, name: 'Corkscrew', pillar: [186, 56], ctrl: lanePts(172.5, 20.5, 1, 182, 'corkscrew') },
+  { color: PURPLE, land: true, g: 18, max: 15, name: 'Long Wiggle', ctrl: lanePts(172.5, 14.5, 1, 198, 'long') },
+  { lift: true, ctrl: [V3(166.5, 32, 11.5), V3(166.5, 48, 11.5), V3(166.5, 63.4, 11.5), V3(166.5, 63.5, 13), V3(166.5, 63, 14.5)] },
+);
 for (const S of SLIDES) {
   const curve = new THREE.CatmullRomCurve3(S.ctrl);
   S.len = curve.getLength();
@@ -291,6 +347,30 @@ function buildSlides() {
   buildSlideBlocks();
   SLIDES = all;
 }
+// Rainbows arch underneath the slides wherever there is room for one
+const ARCH = [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE];
+function buildArches() {
+  for (const S of SLIDES) {
+    if (S.lift) continue;
+    for (let i = 12; i < S.pts.length - 12; i += 22) {
+      const p = S.pts[i], q = S.pts[i + 1];
+      let tx = q.x - p.x, tz = q.z - p.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const R = Math.min(8, Math.floor(p.y) - 2 - G);
+      if (R < 6) continue;
+      const cells = new Map();
+      for (let j = 0; j < 6; j++) {
+        const r = R - j;
+        for (let a = 0; a <= Math.PI + 1e-6; a += 0.35 / r) {
+          const x = Math.floor(p.x - tz * Math.cos(a) * r), y = G + Math.floor(Math.sin(a) * r), z = Math.floor(p.z + tx * Math.cos(a) * r);
+          if (inB(x, y, z)) cells.set(idx(x, y, z), ARCH[j]);
+        }
+      }
+      let ok = true;
+      for (const c of cells.keys()) if (world[c] !== AIR) { ok = false; break; }
+      if (ok) for (const [c, t] of cells) world[c] = t;
+    }
+  }
+}
 function buildSlideBlocks() {
   // The last block of each slide is left open so you fly off the end into the pool
   for (const S of SLIDES) slideCells(S, (x, y, z, k, i) => { if (i < S.pts.length - 5 && inB(x, y - 1, z)) world[idx(x, y - 1, z)] = S.color; });
@@ -298,7 +378,8 @@ function buildSlideBlocks() {
   for (const S of SLIDES) slideCells(S, (x, y, z, k) => { if (k < 1.6 && inB(x, y, z) && !world[idx(x, y, z)]) world[idx(x, y, z)] = WATER; });
   for (const S of SLIDES) slideCells(S, (x, y, z, k) => { if (k >= 1.9 && inB(x, y, z) && !world[idx(x, y, z)]) world[idx(x, y, z)] = S.color; });
   // The spiral winds around one tall pillar
-  for (const S of SLIDES) if (S.pillar) for (let y = G; y < 51; y++) world[idx(S.pillar[0], y, S.pillar[1])] = y % 3 ? TILE : RED;
+  for (const S of SLIDES) if (S.pillar) { const top = Math.ceil(S.pts[0].y); for (let y = G; y < top; y++) world[idx(S.pillar[0], y, S.pillar[1])] = S.land ? ARCH[(y - G) % 6] : (y % 3 ? TILE : RED); }
+  buildArches();
   // White posts hold the slides up wherever there is open air underneath
   for (const S of SLIDES) slideCells(S, (x, y, z, k, i) => {
     if (S.pillar || k !== 0 || i % 14 !== 7 || i > S.pts.length - 8) return;
@@ -347,15 +428,55 @@ function generate() {
   // The rainbow tower: tall stilts, a platform near the sky and a glass lift tube on its north side
   for (const x of [43, 47, 51]) for (const z of [23, 27, 31]) if (x !== 47 || z !== 27) for (let y = G; y < 67; y++) world[idx(x, y, z)] = (y >> 1) % 2 ? WOOL : TILE;
   fill(43, 51, 67, 67, 23, 31, RAINBOW);
-  for (let x = 43; x <= 51; x++) for (let z = 23; z <= 31; z++) if ((x === 43 || x === 51 || z === 23 || z === 31) && !(z === 23 && x === 47)) world[idx(x, 68, z)] = [RED, YELLOW, BLUE, WOOL][(x + z) % 4];
+  for (let x = 43; x <= 51; x++) for (let z = 23; z <= 31; z++) if ((x === 43 || x === 51 || z === 23 || z === 31) && !(z === 23 && x === 47) && !(x === 43 && z >= 26 && z <= 28)) world[idx(x, 68, z)] = [RED, YELLOW, BLUE, WOOL][(x + z) % 4];
   for (let y = G; y <= 70; y++) for (let x = 46; x <= 48; x++) for (let z = 20; z <= 22; z++) if (y === 70 || x !== 47 || z !== 21) world[idx(x, y, z)] = GLASS;
   fill(47, 47, G, G + 1, 20, 20, AIR);
   fill(47, 47, 68, 69, 22, 22, AIR);
   world[idx(47, G - 1, 21)] = RAINBOW;
+  // ---- Slide Land ----
+  // A bridge high enough to float under, across the east side of the lazy river
+  fill(109, 116, G + 1, G + 1, 60, 64, PLANKS); fill(108, 108, G, G, 60, 64, PLANKS); fill(117, 117, G, G, 60, 64, PLANKS);
+  for (let x = 109; x <= 116; x++) { world[idx(x, G + 2, 59)] = ARCH[x % 6]; world[idx(x, G + 2, 65)] = ARCH[x % 6]; }
+  // The lagoon at the bottom of every Slide Land slide, with a sandy beach
+  fill(118, 206, G - 1, G - 1, 90, 97, SAND);
+  fill(LAGOON.x0, LAGOON.x1, G - 7, G - 1, LAGOON.z0, LAGOON.z1, TILE);
+  fill(LAGOON.x0 + 1, LAGOON.x1 - 1, G - 6, G - 1, LAGOON.z0 + 1, LAGOON.z1 - 1, WATER);
+  // The mega tower: rainbow stilts, a platform with gaps for each slide, and a lift on its north side
+  for (const x of [MEGA.x0, 166, MEGA.x1]) for (const z of [MEGA.z0, 20, MEGA.z1]) if (x !== 166 || z !== 20) for (let y = G; y < MEGA.y; y++) world[idx(x, y, z)] = ARCH[(y - G) % 6];
+  fill(MEGA.x0, MEGA.x1, MEGA.y, MEGA.y, MEGA.z0, MEGA.z1, RAINBOW);
+  const starts = [[159.5, 14.5], [159.5, 20.5], [159.5, 26.5], [166.5, 27.5], [172.5, 20.5], [172.5, 14.5], [166.5, 12.5]];
+  for (let x = MEGA.x0; x <= MEGA.x1; x++) for (let z = MEGA.z0; z <= MEGA.z1; z++) {
+    if (!(x === MEGA.x0 || x === MEGA.x1 || z === MEGA.z0 || z === MEGA.z1)) continue;
+    if (starts.some(([sx, sz]) => Math.hypot(x + 0.5 - sx, z + 0.5 - sz) < 2.2)) continue;
+    world[idx(x, MEGA.y + 1, z)] = ARCH[(x + z) % 6];
+  }
+  for (let y = G; y <= MEGA.y + 3; y++) for (let x = 165; x <= 167; x++) for (let z = 10; z <= 12; z++) if (y === MEGA.y + 3 || x !== 166 || z !== 11) world[idx(x, y, z)] = GLASS;
+  fill(166, 166, G, G + 1, 10, 10, AIR);
+  fill(166, 166, MEGA.y + 1, MEGA.y + 2, 12, 12, AIR);
+  world[idx(166, G - 1, 11)] = RAINBOW;
+  // A snack bar between the slides, with a striped awning
+  fill(154, 162, G - 1, G - 1, 83, 90, PLANKS);
+  for (const [x, z] of [[154, 84], [162, 84], [154, 89], [162, 89]]) fill(x, x, G, G + 2, z, z, PLANKS);
+  fill(154, 162, G, G + 2, 84, 84, PLANKS);
+  fill(155, 161, G, G, 89, 89, PLANKS);
+  fill(153, 163, G + 3, G + 3, 83, 90, AWNING);
+  // A splash pad of jets in the old park, by the river
+  fill(95, 108, G, G + 12, 98, 108, AIR);
+  fill(95, 108, G - 1, G - 1, 98, 108, TILE);
+  for (const [x, z] of JETS) world[idx(x, G - 1, z)] = BLUE;
   buildSlides();
+  // Lifeguard chairs: a tall white seat with an umbrella, at every pool
+  for (const [x, z] of LIFEGUARDS) {
+    fill(x, x, G, G + 2, z, z, TILE);
+    fill(x + 1, x + 1, G, G + 5, z, z, PLANKS);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) world[idx(x + dx, G + 6, z + dz)] = (dx + dz) % 2 ? AWNING : RED;
+  }
+  // Sun loungers along the beaches and the pool deck
+  for (let x = 121; x < 204; x += 3) if (get(x, G, 93) === AIR && get(x, G, 94) === AIR) { world[idx(x, G, 93)] = LOUNGE; world[idx(x, G, 94)] = LOUNGE; if (get(x, G + 1, 93) === AIR) world[idx(x, G + 1, 93)] = LOUNGE; }
+  for (let x = 52; x < 90; x += 4) if (get(x, G, 94) === AIR && get(x, G, 95) === AIR) { world[idx(x, G, 94)] = LOUNGE; world[idx(x, G, 95)] = LOUNGE; }
   // Palm trees and beach umbrellas
   const Rn = rng(SEED);
-  const clearSpot = (x, z) => x > 2 && z > 2 && x < W - 3 && z < D - 3 && !riverFlow(x, z) && !(x > 38 && x < 96 && z > 22 && z < 98) && !(x > 13 && x < 54 && z > 13 && z < 64) && !(x > 13 && x < 43 && z > 63 && z < 93) && get(x, G - 1, z) === GRASS && topY(x, z) === G;
+  const clearSpot = (x, z) => x > 2 && z > 2 && x < W - 3 && z < D - 3 && !riverFlow(x, z) && !(x > 38 && x < 96 && z > 22 && z < 98) && !(x > 13 && x < 54 && z > 13 && z < 64) && x < 106 && !(x > 92 && z > 96) && !(x > 13 && x < 43 && z > 63 && z < 93) && get(x, G - 1, z) === GRASS && topY(x, z) === G;
   let palms = 0;
   for (let n = 0; n < 4000 && palms < 34; n++) {
     const x = Math.floor(Rn() * W), z = Math.floor(Rn() * D);
@@ -372,7 +493,7 @@ function generate() {
       if (inB(x + dx * r, yy, z + dz * r)) world[idx(x + dx * r, yy, z + dz * r)] = LEAVES;
     }
   }
-  for (const [x, z, c] of [[54, 97, RED], [64, 97, YELLOW], [76, 97, BLUE], [86, 97, RED], [94, 70, YELLOW], [94, 84, BLUE], [45, 88, RED], [36, 62, YELLOW], [18, 92, BLUE]]) {
+  for (const [x, z, c] of [[54, 97, RED], [64, 97, YELLOW], [76, 97, BLUE], [86, 97, RED], [45, 88, RED], [36, 62, YELLOW], [18, 92, BLUE]]) {
     fill(x, x, G, G + 2, z, z, PLANKS);
     for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) if (Math.abs(dx) + Math.abs(dz) < 4) world[idx(x + dx, G + 3, z + dz)] = (dx + dz) % 2 ? WOOL : c;
   }
@@ -382,7 +503,7 @@ let BASE = null;
 function baseWorld() { if (BASE) world.set(BASE); else { generate(); BASE = world.slice(); } }
 
 // ---------- Saving ----------
-const KEY = 'splash-park-v1';
+const KEY = 'splash-park-v2';
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
 const edits = new Map();
@@ -403,13 +524,13 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener('resize', resize); resize();
 
 // ---------- Pixel textures ----------
-const atlas = document.createElement('canvas'); atlas.width = atlas.height = 64;
+const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height = 64;
 const actx = atlas.getContext('2d');
 const TR = rng(7);
 const jit = (a = 0.88, b = 1.1) => a + TR() * (b - a);
 const v = (c, f, a = 1) => [c[0] * f, c[1] * f, c[2] * f, a];
 function paint(tile, fn) {
-  const ox = (tile % 4) * 16, oy = Math.floor(tile / 4) * 16;
+  const ox = (tile % 8) * 16, oy = Math.floor(tile / 8) * 16;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
     const c = fn(x, y);
     actx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${c[3]})`;
@@ -437,12 +558,17 @@ const plastic = (c) => (x, y) => v(c, y < 3 ? 1.22 : y > 13 ? 0.85 : jit(0.97, 1
 paint(13, plastic([230, 62, 62]));
 paint(14, plastic([252, 204, 48]));
 paint(15, plastic([52, 132, 238]));
+paint(16, plastic([255, 140, 42]));
+paint(17, plastic([76, 195, 90]));
+paint(18, plastic([154, 90, 224]));
+paint(19, (x, y) => v((x >> 2) % 2 ? [255, 255, 255] : [63, 169, 245], jit(0.95, 1.04)));
+paint(20, (x, y) => v((x >> 2) % 2 ? [255, 255, 255] : [230, 62, 62], jit(0.95, 1.04)));
 const tex = new THREE.CanvasTexture(atlas);
 tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
 
 // [top, bottom, side] tile for each block
-const FT = { [GRASS]: [0, 2, 1], [DIRT]: [2, 2, 2], [RAINBOW]: [3, 3, 3], [LOG]: [5, 5, 4], [LEAVES]: [6, 6, 6], [PLANKS]: [7, 7, 7], [SAND]: [8, 8, 8], [WATER]: [9, 9, 9], [TILE]: [10, 10, 10], [GLASS]: [11, 11, 11], [WOOL]: [12, 12, 12], [RED]: [13, 13, 13], [YELLOW]: [14, 14, 14], [BLUE]: [15, 15, 15] };
-const CRUMB = { [GRASS]: '#6aac3e', [DIRT]: '#866043', [RAINBOW]: '#ff8c2a', [LOG]: '#6e5432', [LEAVES]: '#3e8a2c', [PLANKS]: '#b6905a', [SAND]: '#ded29c', [TILE]: '#ecf6fc', [GLASS]: '#cfe8ff', [WOOL]: '#f296c0', [RED]: '#e63e3e', [YELLOW]: '#fccc30', [BLUE]: '#3484ee', [WATER]: '#bfe9ff' };
+const FT = { [GRASS]: [0, 2, 1], [DIRT]: [2, 2, 2], [RAINBOW]: [3, 3, 3], [LOG]: [5, 5, 4], [LEAVES]: [6, 6, 6], [PLANKS]: [7, 7, 7], [SAND]: [8, 8, 8], [WATER]: [9, 9, 9], [TILE]: [10, 10, 10], [GLASS]: [11, 11, 11], [WOOL]: [12, 12, 12], [RED]: [13, 13, 13], [YELLOW]: [14, 14, 14], [BLUE]: [15, 15, 15], [ORANGE]: [16, 16, 16], [GREEN]: [17, 17, 17], [PURPLE]: [18, 18, 18], [LOUNGE]: [19, 19, 19], [AWNING]: [20, 20, 20] };
+const CRUMB = { [GRASS]: '#6aac3e', [DIRT]: '#866043', [RAINBOW]: '#ff8c2a', [LOG]: '#6e5432', [LEAVES]: '#3e8a2c', [PLANKS]: '#b6905a', [SAND]: '#ded29c', [TILE]: '#ecf6fc', [GLASS]: '#cfe8ff', [WOOL]: '#f296c0', [RED]: '#e63e3e', [YELLOW]: '#fccc30', [BLUE]: '#3484ee', [WATER]: '#bfe9ff', [ORANGE]: '#ff8c2a', [GREEN]: '#4cc35a', [PURPLE]: '#9a5ae0', [LOUNGE]: '#3fa9f5', [AWNING]: '#e63e3e' };
 
 // Corners listed bottom-left, bottom-right, top-right, top-left as seen from outside
 const FACES = [
@@ -490,8 +616,8 @@ function buildChunk(ci) {
       const n = get(x + f.d[0], ny, z + f.d[2]);
       const draw = t === WATER ? n === AIR : (n === AIR || ((n === WATER || n === GLASS) && n !== t));
       if (!draw) continue;
-      const tile = FT[t][f.k], tx = tile % 4, ty = Math.floor(tile / 4);
-      const u0 = (tx * 16 + 0.05) / 64, u1 = ((tx + 1) * 16 - 0.05) / 64;
+      const tile = FT[t][f.k], tx = tile % 8, ty = Math.floor(tile / 8);
+      const u0 = (tx * 16 + 0.05) / 128, u1 = ((tx + 1) * 16 - 0.05) / 128;
       const v0 = 1 - ((ty + 1) * 16 - 0.05) / 64, v1 = 1 - (ty * 16 + 0.05) / 64;
       const base = b.p.length / 3;
       const shade = f.s * (y < 30 ? 0.5 + 0.5 * y / 30 : 1);
@@ -525,9 +651,9 @@ scene.add(sun);
 const sunDir = new THREE.Vector3(0.45, 0.62, -0.65).normalize();
 const clouds = [];
 const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: false });
-{ const R = rng(99); for (let i = 0; i < 14; i++) {
+{ const R = rng(99); for (let i = 0; i < 22; i++) {
   const c = new THREE.Mesh(new THREE.BoxGeometry(4 + R() * 8, 1, 3 + R() * 5), cloudMat);
-  c.position.set(-30 + R() * 124, H + 12 + R() * 4, -30 + R() * 124); scene.add(c); clouds.push(c);
+  c.position.set(-30 + R() * (W + 60), H + 12 + R() * 4, -30 + R() * 124); scene.add(c); clouds.push(c);
 } }
 
 // ---------- Box-model helpers ----------
@@ -591,12 +717,20 @@ const LOOKS = {
   coral: { skin: '#c69c76', hair: '#2b1d14', shirt: '#ff7a59', pants: '#2d6f73', shoe: '#f2f2f2', eye: '#3b2a1c' },
   mint: { skin: '#f3cfa6', hair: '#6b3f8f', long: true, shirt: '#7fdcc0', pants: '#f0a33a', shoe: '#4a4a4a', eye: '#4a2f80' },
   sunny: { skin: '#f0c49c', hair: '#f2d16b', long: true, shirt: '#ffcf3f', pants: '#3f9bd8', shoe: '#ffffff', eye: '#2f6fbf' },
-  lifeguard: { skin: '#e0ac84', hair: '#f2d16b', shirt: '#e8392f', pants: '#e8392f', shoe: '#e0ac84', eye: '#2f6fbf' },
+  lifeguard: { skin: '#e0ac84', hair: '#f2d16b', shirt: '#e8392f', pants: '#e8392f', legs: '#e0ac84', shoe: '#e0ac84', eye: '#2f6fbf', shades: true, whistle: true },
+  swimmer: { skin: '#d8a07a', hair: '#3a2418', shirt: '#d8a07a', pants: '#2f6fe0', legs: '#d8a07a', shoe: '#d8a07a', eye: '#3b2a1c' },
+  surfer: { skin: '#e0ac84', hair: '#f2d16b', long: true, shirt: '#e0ac84', pants: '#4cc35a', legs: '#e0ac84', shoe: '#e0ac84', eye: '#2f6fbf' },
+  kid: { skin: '#f3cfa6', hair: '#e8b04a', long: true, shirt: '#ffd84a', pants: '#ffd84a', legs: '#f3cfa6', shoe: '#f3cfa6', eye: '#3a6ad0', scale: 0.65, floaties: '#ff8c2a' },
+  kid2: { skin: '#8d5a3b', hair: '#1c120c', long: true, shirt: '#ff6fae', pants: '#ff6fae', legs: '#8d5a3b', shoe: '#8d5a3b', eye: '#2b1d14', scale: 0.7, floaties: '#3fa9f5' },
+  kid3: { skin: '#c69c76', hair: '#2b1d14', shirt: '#c69c76', pants: '#9a5ae0', legs: '#c69c76', shoe: '#c69c76', eye: '#3b2a1c', scale: 0.68 },
+  grandpa: { skin: '#e7b893', hair: '#dcdcdc', shirt: '#ff8c2a', pants: '#3a7bd5', legs: '#e7b893', shoe: '#6b4a2b', eye: '#3b2a1c', shades: true },
+  mum: { skin: '#c48b62', hair: '#4a2a18', long: true, shirt: '#22b5a8', pants: '#22b5a8', legs: '#c48b62', shoe: '#c48b62', eye: '#2b1d14', sunhat: '#f5deb0' },
+  chef: { skin: '#f0c49c', hair: '#5a3520', shirt: '#ffffff', pants: '#3a3a3a', shoe: '#222222', eye: '#2f6fbf', chefHat: true },
   farmer: { skin: '#b78463', robe: '#4f8a3c', apron: '#e9dcc0', hat: '#e8c35a', eye: '#3b2a1c' },
 };
 // Looks saved or sent by older versions of the game
 const OLD_LOOKS = { steve: 'coral', alex: 'mint', villager: 'farmer' };
-const PLAYER_LOOKS = ['pink', 'coral', 'mint', 'sunny'];
+const PLAYER_LOOKS = ['pink', 'coral', 'mint', 'sunny', 'swimmer', 'surfer'];
 function makePerson(vn) {
   const V = LOOKS[vn] || LOOKS[OLD_LOOKS[vn]] || LOOKS.coral;
   const g = new THREE.Group(), legs = [], arms = [];
@@ -619,9 +753,11 @@ function makePerson(vn) {
   } else {
     for (const s of [-1, 1]) {
       const p = piv(g, s * 0.125, 0.72, 0);
-      bx(p, 0.24, 0.72, 0.24, V.pants, 0, -0.36, 0); bx(p, 0.25, 0.1, 0.25, V.shoe, 0, -0.67, 0); legs.push(p);
+      bx(p, 0.24, 0.72, 0.24, V.legs || V.pants, 0, -0.36, 0); bx(p, 0.25, 0.1, 0.25, V.shoe, 0, -0.67, 0); legs.push(p);
+      if (V.legs) bx(p, 0.25, 0.26, 0.25, V.pants, 0, -0.12, 0);
       const a = piv(g, s * 0.37, 1.4, 0);
       bx(a, 0.23, 0.3, 0.23, V.shirt, 0, -0.13, 0); bx(a, 0.22, 0.44, 0.22, V.skin, 0, -0.5, 0); arms.push(a);
+      if (V.floaties) bx(a, 0.34, 0.14, 0.34, V.floaties, 0, -0.22, 0);
     }
     bx(g, 0.5, 0.72, 0.26, V.shirt, 0, 1.08, 0);
     head = piv(g, 0, 1.44, 0);
@@ -635,8 +771,14 @@ function makePerson(vn) {
     bx(head, 0.48, 0.1, 0.48, V.hair, 0, 0.44, 0);
     bx(head, 0.48, 0.3, 0.08, V.hair, 0, 0.3, -0.21);
     if (V.long) bx(head, 0.5, 0.42, 0.08, V.hair, 0, 0.02, -0.23);
+    if (V.shades) bx(head, 0.38, 0.08, 0.02, '#141414', 0, 0.22, 0.242);
+    if (V.whistle) { bx(g, 0.04, 0.3, 0.02, '#ffd84a', 0, 1.25, 0.135); bx(g, 0.08, 0.06, 0.06, '#ffd84a', 0, 1.1, 0.16); }
+    if (V.sunhat) { bx(head, 0.84, 0.05, 0.84, V.sunhat, 0, 0.48, 0); bx(head, 0.5, 0.16, 0.5, V.sunhat, 0, 0.57, 0); bx(head, 0.51, 0.05, 0.51, '#ff6fae', 0, 0.52, 0); }
+    if (V.chefHat) { bx(head, 0.44, 0.08, 0.44, '#ffffff', 0, 0.5, 0); bx(head, 0.5, 0.3, 0.5, '#ffffff', 0, 0.68, 0); }
   }
-  return { group: g, legs, arms, head, wings: [], hw: 0.3, h: 1.8 };
+  const sc = V.scale || 1;
+  g.scale.setScalar(sc);
+  return { group: g, legs, arms, head, wings: [], hw: 0.3 * sc, h: 1.8 * sc };
 }
 function makeDuck() {
   const g = new THREE.Group(), legs = [], wings = [];
@@ -756,9 +898,47 @@ const SOUNDS = {
   neigh() { voice('sawtooth', 720, 380, 0.55, 0.12, 1600, 0, [11, 45]); },
   sparkle() { voice('sine', 1600, 2400, 0.1, 0.1); voice('sine', 2000, 3200, 0.12, 0.1, 0, 0.09); },
   zoom() { voice('sine', 500, 1400, 1.2, 0.2, 0, 0, [9, 40]); voice('triangle', 900, 2000, 1.0, 0.08, 0, 0.1); },
+  whistle() { voice('square', 2500, 2700, 0.4, 0.06, 4200, 0, [32, 140]); },
+  boing() { voice('sine', 300, 900, 0.25, 0.2); },
   splash() { crunch(0.45, 0.6, 1400); crunch(0.3, 0.5, 400); },
   treasure() { voice('triangle', 988, 990, 0.15, 0.2); voice('triangle', 1319, 1320, 0.35, 0.2, 0, 0.12); voice('triangle', 1976, 1980, 0.4, 0.12, 0, 0.26); },
 };
+
+// ---------- Wedding music while you slide ----------
+// "Here Comes the Bride" (Wagner's Bridal Chorus, 1850) on chimes with a soft bass, looping until you splash down
+const BEAT = 0.42;
+const BRIDE = [[60, 1], [65, 0.75], [65, 0.25], [65, 2], [60, 1], [67, 0.75], [64, 0.25], [65, 2], [60, 1], [65, 0.75], [70, 0.25], [70, 1], [69, 0.75], [67, 0.25], [65, 1], [64, 0.75], [65, 0.25], [67, 2]];
+const BASS = [41, 41, 48, 41, 46, 46, 48, 48];
+let music = null;
+const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
+function chime(dest, type, f, t, dur, vol) {
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+}
+function queueMusic() {
+  if (!music) return;
+  while (music.next < AC.currentTime + 1.5) {
+    let t = music.next;
+    for (const [n, b] of BRIDE) { chime(music.g, 'triangle', hz(n + 12), t, b * BEAT * 1.1, 0.16); chime(music.g, 'sine', hz(n + 24), t, b * BEAT * 0.7, 0.05); t += b * BEAT; }
+    BASS.forEach((n, i) => chime(music.g, 'sine', hz(n), music.next + i * 2 * BEAT, 2 * BEAT, 0.12));
+    music.next += 16 * BEAT;
+  }
+}
+function startMusic() {
+  if (!AC || !soundOn) return;
+  stopMusic();
+  const g = AC.createGain(); g.gain.value = 1; g.connect(AC.destination);
+  music = { g, next: AC.currentTime + 0.05, timer: setInterval(queueMusic, 400) };
+  queueMusic();
+}
+function stopMusic() {
+  if (!music) return;
+  const m = music; music = null; clearInterval(m.timer);
+  m.g.gain.setTargetAtTime(0, AC.currentTime, 0.12);
+  setTimeout(() => { try { m.g.disconnect(); } catch (e) { /* already gone */ } }, 800);
+}
 
 // ---------- Floating hearts, words and crumbs ----------
 const spriteTex = {};
@@ -774,7 +954,7 @@ function wordTex(w) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d');
   x.fillStyle = '#1d2219'; x.fillRect(14, 10, 228, 68); x.fillStyle = '#fffdf3'; x.fillRect(20, 16, 216, 56);
   x.fillStyle = '#1d2219'; x.fillRect(110, 78, 24, 8); x.fillRect(118, 86, 8, 6);
-  x.font = '700 40px Silkscreen, ui-monospace, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(w, 128, 46);
+  x.font = '700 40px Silkscreen, ui-monospace, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(w, 128, 46, 206);
   return spriteTex[w] = new THREE.CanvasTexture(c);
 }
 const fx = [];
@@ -856,7 +1036,10 @@ const KIND = {
   person: { build: makePerson, speed: 1.4, word: 'Hi!', sound: 'hi' },
   duck: { build: makeDuck, speed: 1.8, word: 'Peep!', sound: 'peep' },
 };
-const KINDS = ['pig', 'cow', 'person', 'duck'], VARS = [null, 'coral', 'mint', 'sunny', 'pink', 'farmer', 'lifeguard'];
+const KINDS = ['pig', 'cow', 'person', 'duck'], VARS = [null, 'coral', 'mint', 'sunny', 'pink', 'farmer', 'lifeguard', 'swimmer', 'surfer', 'kid', 'kid2', 'kid3', 'grandpa', 'mum', 'chef'];
+// Lifeguards and the chef stay at their posts; these visitors happily go in the water
+const STAY = new Set(['lifeguard', 'chef']), SWIM = new Set(['swimmer', 'surfer', 'kid', 'kid2', 'kid3', 'mum']);
+const SAYS = { lifeguard: ['Tweet!', 'whistle'], chef: ['Ice cream?', 'hi'], farmer: ['Howdy!', 'hmm'], kid: ['Wheee!', 'hi'], kid2: ['Wheee!', 'hi'], kid3: ['Yay!', 'hi'], grandpa: ['Lovely!', 'hmm'] };
 const mobs = [], hitboxes = [], mobById = new Map();
 let nextMobId = 1;
 // Everyone playing: you plus friends seen through the room
@@ -912,10 +1095,9 @@ class Mob {
     this.petT = 1.3;
     const top = this.pos.clone(); top.y += this.h + 0.3;
     for (let i = 0; i < 3; i++) addSprite(heartTex(), top.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.3, (Math.random() - 0.5) * 0.6)), 0.4, 0.4, 1.1, 1.2);
-    const farmer = this.variant === 'farmer';
-    const word = farmer ? 'Howdy!' : KIND[this.kind].word;
-    addSprite(wordTex(word), top.clone().add(new THREE.Vector3(0, 0.7, 0)), 1.5, 0.56, 1.5, 0.5);
-    if (loud) SOUNDS[farmer ? 'hmm' : KIND[this.kind].sound]();
+    const say = SAYS[this.variant] || [KIND[this.kind].word, KIND[this.kind].sound];
+    addSprite(wordTex(say[0]), top.clone().add(new THREE.Vector3(0, 0.7, 0)), 1.5, 0.56, 1.5, 0.5);
+    if (loud) SOUNDS[say[1]]();
   }
   // Followers glide toward the keeper's latest position
   follow(dt) {
@@ -927,9 +1109,43 @@ class Mob {
     this.targetYaw = this.tyaw;
     animate(this, dt);
   }
+  // Visitors who ride: wait at the top, slide down, splash about, then pop back up to the top
+  updateLoop(dt) {
+    const L = this.loop, S = SLIDES[L.slide];
+    if (L.state === 'wait') {
+      L.t -= dt; this.vel.set(0, 0, 0);
+      if (L.t <= 0) { L.state = 'ride'; L.s = 0; if (this.pos.distanceTo(player.pos) < 28) addSprite(wordTex('Wheee!'), this.pos.clone().add(new THREE.Vector3(0, this.h + 0.9, 0)), 1.5, 0.56, 1.2, 0.6); }
+      animate(this, dt); return true;
+    }
+    if (L.state === 'ride') {
+      const n = S.pts.length, v = Math.min(S.max || 13, Math.sqrt(16 + (S.g || 16) * Math.max(0, S.pts[0].y - this.pos.y)));
+      L.s += v * dt;
+      const f = L.s / S.len * (n - 1);
+      if (f >= n - 1) {
+        const a = S.pts[n - 2], b = S.pts[n - 1], t = b.clone().sub(a).normalize();
+        this.pos.copy(b); this.vel.set(t.x * v * 0.6, 3.5, t.z * v * 0.6);
+        L.state = 'swim'; L.t = 6 + Math.random() * 8; L.fly = 0.9;
+        this.model.legs.forEach(l => { l.rotation.z = 0; });
+        return true;
+      }
+      const i = Math.floor(f), t = f - i;
+      this.pos.lerpVectors(S.pts[i], S.pts[i + 1], t);
+      const d = S.pts[i + 1].clone().sub(S.pts[i]).normalize();
+      this.vel.copy(d).multiplyScalar(v);
+      this.yaw = this.targetYaw = Math.atan2(d.x, d.z);
+      animate(this, dt); sitPose(this.model, false);
+      return true;
+    }
+    L.t -= dt;
+    if (L.fly > 0) { L.fly -= dt; stepBody(this, dt); animate(this, dt); return true; }
+    if (L.t <= 0) { this.pos.copy(S.pts[0]); this.vel.set(0, 0, 0); L.state = 'wait'; L.t = 1 + Math.random() * 3; return true; }
+    return false;
+  }
   update(dt) {
+    if (this.loop && this.updateLoop(dt)) return;
     let want = null, spd = KIND[this.kind].speed, busy = false;
     if (this.petT > 0) { this.petT -= dt; busy = true; }
+    else if (STAY.has(this.variant)) { busy = true; const b = nearestBody(this.pos, 10); if (b) this.faceTo(b.pos); }
     else if (this.kind === 'duck' && this.leader) {
       const L = this.leader, dx = L.pos.x - this.pos.x, dz = L.pos.z - this.pos.z, d = Math.hypot(dx, dz);
       const gap = L instanceof Mob ? 1.0 : 2.0;
@@ -949,7 +1165,7 @@ class Mob {
       if (this.walking) {
         want = [Math.sin(this.targetYaw), Math.cos(this.targetYaw)];
         const ax = this.pos.x + want[0] * 0.8, az = this.pos.z + want[1] * 0.8, fy = Math.floor(this.pos.y);
-        const wet = this.kind !== 'duck' && (blockAt(ax, fy - 1, az) === WATER || blockAt(ax, fy, az) === WATER);
+        const wet = this.kind !== 'duck' && !SWIM.has(this.variant) && (blockAt(ax, fy - 1, az) === WATER || blockAt(ax, fy, az) === WATER);
         const cliff = !solid(Math.floor(ax), fy - 1, Math.floor(az)) && !solid(Math.floor(ax), fy - 2, Math.floor(az)) && !solid(Math.floor(ax), fy - 3, Math.floor(az));
         if (wet || cliff) { this.targetYaw += Math.PI; want = null; this.timer = 0.6 + Math.random(); }
       } else if (this.kind === 'person') { const b = nearestBody(this.pos, 5); if (b) this.faceTo(b.pos); }
@@ -999,15 +1215,40 @@ function defaultMobs() {
   const nearHome = (x, z) => { const d = Math.hypot(x - SPAWN.x, z - SPAWN.z); return d > 4 && d < 16 && !riverFlow(x, z) && topY(x, z) === G; };
   for (let i = 0; i < 3; i++) new Mob('pig', null, ...findLand(R, nearHome));
   for (let i = 0; i < 2; i++) new Mob('cow', null, ...findLand(R, nearHome));
-  for (const v of ['lifeguard', 'mint', 'sunny']) new Mob('person', v, ...findLand(R, (x, z) => topY(x, z) === G && z > 94 && z < 104 && x > 50 && x < 90));
   // Baby ducks start on the pool deck and paddle about
   for (let i = 0; i < 4; i++) new Mob('duck', null, 70 + (i % 2) * 0.6, G, POOL.z1 + 1.5);
+  // A lifeguard on every chair, and the chef at the snack bar
+  for (const [x, z] of LIFEGUARDS) new Mob('person', 'lifeguard', x + 0.5, G + 3, z + 0.5);
+  new Mob('person', 'chef', 158.5, G, 86.5);
+  // Visitors all over: on the decks, in the pools, on the beach
+  const deck = (x, z) => topY(x, z) === G && z > 93 && z < 104 && x > 50 && x < 92;
+  const beach = (x, z) => x > 120 && x < 204 && z > 89 && z < 97 && get(x, G - 1, z) === SAND;
+  const kiddie = (x, z) => x > 17 && x < 39 && z > 67 && z < 89;
+  for (const v of ['mum', 'grandpa', 'mint', 'sunny']) new Mob('person', v, ...findLand(R, deck));
+  for (const v of ['kid', 'kid3']) new Mob('person', v, ...findLand(R, kiddie));
+  for (const v of ['surfer', 'mum', 'grandpa', 'kid2']) new Mob('person', v, ...findLand(R, beach));
+  for (const [v, x, z] of [['swimmer', 70.5, 80.5], ['kid2', 60.5, 70.5], ['surfer', 28.5, 50.5], ['swimmer', 140.5, 110.5]]) new Mob('person', v, x, G - 1, z);
+  // Riders who go down the slides over and over
+  for (const v of ['kid', 'kid2', 'kid3', 'swimmer', 'surfer', 'kid', 'kid2', 'swimmer', 'kid3', 'surfer']) new Mob('person', v, SPAWN.x + 0.5, G, SPAWN.z + 3.5).wantsRide = true;
+}
+// Hand the slides out to riders (only the host moves them)
+function assignRiders() {
+  const slides = SLIDES.map((S, i) => [S, i]).filter(([S]) => !S.lift).map(([, i]) => i);
+  const riders = mobs.filter(m => m.kind === 'person' && SWIM.has(m.variant) && !m.loop).sort((a, b) => (b.wantsRide ? 1 : 0) - (a.wantsRide ? 1 : 0));
+  const taken = new Set(mobs.filter(m => m.loop).map(m => m.loop.slide));
+  for (const i of slides) {
+    if (taken.has(i)) continue;
+    const m = riders.shift(); if (!m) break;
+    m.loop = { slide: i, state: 'wait', t: 1 + Math.random() * 6, s: 0, fly: 0 };
+    m.pos.copy(SLIDES[i].pts[0]); m.vel.set(0, 0, 0);
+  }
 }
 if (saved && Array.isArray(saved.mobs)) {
   for (const m of saved.mobs) if (KIND[m[0]]) new Mob(m[0], OLD_LOOKS[m[1]] || m[1], m[2], m[3], m[4]);
   if (saved.player) player.pos.set(saved.player[0], saved.player[1], saved.player[2]);
 } else defaultMobs();
 if (!saved || !saved.player) player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5);
+assignRiders();
 
 function save() {
   try {
@@ -1090,7 +1331,7 @@ function checkRideStart() {
     const p = S.pts[0];
     if (Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 1.1 && Math.abs(player.pos.y - p.y) < 1.4) {
       ride = { S, s: 0, v: 4, trail: 0 };
-      if (S.lift) SOUNDS.pop(); else if (S.rainbow) { SOUNDS.zoom(); SOUNDS.sparkle(); } else SOUNDS.wheee();
+      if (S.lift) SOUNDS.pop(); else { if (S.rainbow) { SOUNDS.zoom(); SOUNDS.sparkle(); } else SOUNDS.wheee(); startMusic(); }
       return;
     }
   }
@@ -1108,6 +1349,7 @@ function updateRide(dt) {
     player.pos.copy(b);
     rideUni.group.visible = false; player.model.legs.forEach(l => { l.rotation.z = 0; });
     if (S.lift) { player.vel.set(0, 0, 0); ride = null; rideCool = 1.5; return; }
+    stopMusic();
     const fl = S.fling || 0.75;
     fling.set(rideTan.x * ride.v * fl, 0, rideTan.z * ride.v * fl); player.vel.y = 3.5;
     ride = null; rideCool = 1.5; lastRide = tAll;
@@ -1123,9 +1365,12 @@ function updateRide(dt) {
   if (!firstPerson) camYaw += wrapA(Math.atan2(-rideTan.x, -rideTan.z) - camYaw) * Math.min(1, dt * 3);
   m.group.position.copy(player.pos); m.group.rotation.y = player.yaw;
   if (S.rainbow) {
-    // On the rainbow slide you ride a unicorn, trailing sparkles
+    // On the rainbow slide you ride a unicorn
     rideUni.group.visible = true; rideUni.group.position.copy(player.pos); rideUni.group.rotation.y = player.yaw;
     m.group.position.y += 0.36;
+  }
+  {
+    // Every slide leaves a trail of rainbow sparkles
     ride.trail -= dt;
     if (ride.trail <= 0) {
       ride.trail = 0.025;
@@ -1263,7 +1508,7 @@ function act(cx, cy) {
 }
 
 // ---------- UI ----------
-const SLOTS = ['hand', GRASS, SAND, TILE, PLANKS, RAINBOW, GLASS, WOOL, RED, YELLOW, BLUE];
+const SLOTS = ['hand', GRASS, SAND, TILE, RAINBOW, WOOL, RED, ORANGE, YELLOW, GREEN, BLUE];
 let slot = 0;
 const hotbar = document.getElementById('hotbar'), label = document.getElementById('label');
 let labelTimer = 0;
@@ -1273,7 +1518,7 @@ SLOTS.forEach((s, i) => {
   if (s === 'hand') { b.textContent = '✋'; b.title = b.ariaLabel = 'Hand: dig and pet'; }
   else {
     const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const tile = FT[s][2]; x.drawImage(atlas, (tile % 4) * 16, Math.floor(tile / 4) * 16, 16, 16, 0, 0, 32, 32);
+    const tile = FT[s][2]; x.drawImage(atlas, (tile % 8) * 16, Math.floor(tile / 8) * 16, 16, 16, 0, 0, 32, 32);
     b.style.backgroundImage = `url(${c.toDataURL()})`; b.style.backgroundSize = '100%';
     b.title = b.ariaLabel = NAMES[s];
   }
@@ -1294,7 +1539,7 @@ function spawn(kind) {
   const fx_ = -Math.sin(camYaw), fz = -Math.cos(camYaw);
   let x = Math.floor(player.pos.x + fx_ * 3), z = Math.floor(player.pos.z + fz * 3);
   x = Math.max(1, Math.min(W - 2, x)); z = Math.max(1, Math.min(D - 2, z));
-  const variants = ['mint', 'lifeguard', 'coral', 'sunny', 'pink'];
+  const variants = ['swimmer', 'surfer', 'kid', 'kid2', 'kid3', 'grandpa', 'mum', 'mint', 'sunny'];
   const variant = kind === 'person' ? variants[Math.floor(Math.random() * variants.length)] : null;
   SOUNDS.pop();
   if (net.amHost) doSpawn(kind, variant, x, z, player);
@@ -1320,8 +1565,12 @@ document.getElementById('home').addEventListener('click', () => {
   ensureAudio();
   player.pos.set(SPAWN.x + 0.5, topY(SPAWN.x, SPAWN.z), SPAWN.z + 0.5); player.vel.set(0, 0, 0); SOUNDS.pop();
 });
+document.getElementById('slideland').addEventListener('click', () => {
+  ensureAudio(); if (ride) return;
+  player.pos.set(166.5, G, 7.5); player.vel.set(0, 0, 0); camYaw = Math.PI; SOUNDS.sparkle();
+});
 const soundBtn = document.getElementById('sound');
-soundBtn.addEventListener('click', () => { ensureAudio(); soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔈'; });
+soundBtn.addEventListener('click', () => { ensureAudio(); soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔈'; if (!soundOn) stopMusic(); else if (ride && !ride.S.lift) startMusic(); });
 const resetBtn = document.getElementById('reset');
 let resetArmed = 0;
 resetBtn.addEventListener('click', () => {
@@ -1419,7 +1668,7 @@ function electHost() {
   cands.sort((a, b) => a.presence.since - b.presence.since || (a.peer < b.peer ? -1 : 1));
   const was = net.amHost;
   net.amHost = !cands.length || (me && cands[0].peer === me.peer) || false;
-  if (!was && net.amHost) for (const m of mobs) { m.pos.copy(m.tgt); m.vel.set(0, 0, 0); m.timer = 0; }
+  if (!was && net.amHost) { for (const m of mobs) { m.pos.copy(m.tgt); m.vel.set(0, 0, 0); m.timer = 0; } assignRiders(); }
 }
 const sub = document.getElementById('sub');
 function updateWho() {
@@ -1491,7 +1740,7 @@ function loadScript(src) {
 // Direct connections (PeerJS) between players. Everyone opening the page tries to
 // claim one well-known hub id; whoever gets it relays for the rest, and if the hub leaves the
 // others race to take over. The hub also hands newcomers the world's blocks.
-const HUB_ID = 'splash-park-eljws-hub-v1';
+const HUB_ID = 'splash-park-eljws-hub-v2';
 function makePeerRoom() {
   if (typeof window.Peer !== 'function') return null;
   const listeners = {}, peerFns = [], conns = new Map(), pres = new Map(), seen = new Map();
@@ -1638,6 +1887,90 @@ document.getElementById('start-form').addEventListener('submit', (e) => {
 updateWho();
 initNet();
 
+// ---------- Twinkling sparkles all along the slides ----------
+function starTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(16, 16, 0, 16, 16, 10); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+  x.fillStyle = '#ffffff'; x.fillRect(15, 2, 2, 28); x.fillRect(2, 15, 28, 2);
+  return new THREE.CanvasTexture(c);
+}
+const sparkleSets = [];
+{
+  const R = rng(4242), tex = starTex(), tints = [0xffffff, 0xfff2a0, 0xffb6e6];
+  for (let k = 0; k < 3; k++) {
+    const pos = [];
+    for (const S of SLIDES) if (!S.lift) for (let i = k; i < S.pts.length; i += 5) {
+      const p = S.pts[i], x = p.x + (R() - 0.5) * 6, y = p.y + 0.3 + R() * 3, z = p.z + (R() - 0.5) * 6;
+      if (blockAt(x, y, z) === AIR) pos.push(x, y, z);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const m = new THREE.PointsMaterial({ map: tex, color: tints[k], size: 0.45, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    scene.add(new THREE.Points(g, m)); sparkleSets.push(m);
+  }
+}
+// ---------- Signs ----------
+function signTex(text, bg) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#1d2219'; x.fillRect(0, 0, 512, 128); x.fillStyle = bg; x.fillRect(8, 8, 496, 112);
+  x.fillStyle = '#ffffff'; x.font = '700 54px Silkscreen, ui-monospace, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 256, 66, 470);
+  return new THREE.CanvasTexture(c);
+}
+for (const [t, bg, x, y, z] of [['SPLASH PARK', '#3fa9f5', 65.5, G + 7, 23.5], ['SLIDE LAND', '#9a5ae0', 112.5, G + 6, 62.5], ['SNACKS', '#e63e3e', 158.5, G + 6, 90.5], ['DEEP POOL', '#3a8ae8', 28.5, G + 5, 62.5], ['SPLASH PAD', '#4cc35a', 101.5, G + 6, 97.5], ['MEGA TOWER', '#ff8c2a', 166.5, G + 5, 8.5]]) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTex(t, bg), transparent: true }));
+  sp.scale.set(6, 1.5, 1); sp.position.set(x, y, z); scene.add(sp);
+}
+// ---------- Inner tubes drifting round the lazy river ----------
+const tubes = [];
+{
+  const tg = new THREE.TorusGeometry(0.7, 0.26, 8, 18), cols = ['#ff6fae', '#ffd84a', '#3fa9f5', '#4cc35a', '#ff8c2a', '#9a5ae0', '#e63e3e', '#ffffff'];
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ color: cols[i % cols.length] }));
+    m.rotation.x = Math.PI / 2; scene.add(m); tubes.push({ m, s: i * 25 + Math.random() * 10 });
+  }
+}
+function riverPoint(s) {
+  const a = 14.5, b = 112.5, L = b - a, P = 4 * L;
+  s = ((s % P) + P) % P;
+  if (s < L) return [a + s, a];
+  if (s < 2 * L) return [b, a + s - L];
+  if (s < 3 * L) return [b - (s - 2 * L), b];
+  return [a, b - (s - 3 * L)];
+}
+function updateTubes(dt) {
+  for (const t of tubes) { t.s += dt * 2.4; const [x, z] = riverPoint(t.s); t.m.position.set(x, G - 0.15 + Math.sin(tAll * 2 + t.s) * 0.05, z); }
+}
+// ---------- Splash pad: jets take turns spraying, and bounce you up if you stand on one ----------
+let jetT = 0;
+function updateJets(dt) {
+  jetT += dt;
+  const near = Math.hypot(player.pos.x - 101, player.pos.z - 103) < 45;
+  JETS.forEach(([x, z], i) => {
+    const on = Math.sin(tAll * 1.3 + i * 0.9) > -0.2;
+    if (!on) return;
+    if (near && Math.random() < dt * 14) {
+      const c = new THREE.Mesh(UNIT, jetMat); c.scale.setScalar(0.12 + Math.random() * 0.1);
+      c.position.set(x + 0.5 + (Math.random() - 0.5) * 0.3, G + 0.1, z + 0.5 + (Math.random() - 0.5) * 0.3); scene.add(c);
+      fx.push({ o: c, vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 7 + Math.random() * 3, (Math.random() - 0.5) * 1.2), life: 1.1, max: 1.1, grav: 12 });
+    }
+    if (!ride && player.onGround && Math.floor(player.pos.x) === x && Math.floor(player.pos.z) === z && Math.abs(player.pos.y - G) < 0.3) { player.vel.y = 11; SOUNDS.boing(); }
+  });
+}
+const jetMat = new THREE.MeshLambertMaterial({ color: '#bfe9ff', transparent: true });
+// ---------- Lifeguards call out now and then ----------
+let callT = 6;
+function updateCalls(dt) {
+  callT -= dt;
+  if (callT > 0) return;
+  callT = 8 + Math.random() * 8;
+  const lg = mobs.find(m => m.variant === 'lifeguard' && m.pos.distanceTo(player.pos) < 22);
+  if (!lg) return;
+  const w = ['Tweet!', 'No running!', 'Have fun!', 'Great slide!', 'Swim safe!'][Math.floor(Math.random() * 5)];
+  addSprite(wordTex(w), lg.pos.clone().add(new THREE.Vector3(0, lg.h + 0.9, 0)), 1.7, 0.62, 1.8, 0.4);
+  SOUNDS.whistle();
+}
+
 // ---------- Main loop ----------
 let last = performance.now(), tAll = 0, netT = 0, mobT = 0;
 function frame(now) {
@@ -1659,6 +1992,8 @@ function frame(now) {
   }
   updateFx(dt);
   updateUnicorns(dt);
+  updateTubes(dt); updateJets(dt); updateCalls(dt);
+  sparkleSets.forEach((m, k) => { m.opacity = 0.25 + 0.75 * Math.abs(Math.sin(tAll * 1.7 + k * 2.1)); });
   for (const c of clouds) { c.position.x += dt * 0.6; if (c.position.x > W + 40) c.position.x = -40; }
   updateCamera();
   renderer.render(scene, camera);
