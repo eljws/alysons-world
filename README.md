@@ -1,0 +1,26 @@
+# Alyson's World
+
+Blocky 3D worlds you can play in the browser, on a computer, phone or tablet. Walk around, dig, build, and play together with friends.
+
+## Play
+
+| World | Link | What it is |
+| --- | --- | --- |
+| 🐷 **Alyson's World** | https://eljws.github.io/alysons-world/ | Rolling hills with pigs, cows, people and baby ducks |
+| 🚀 **New World** | https://eljws.github.io/alysons-world/new-world/ | A space station above Earth, with low gravity and a treasure asteroid |
+| 🧟 **Zombie Town** | https://eljws.github.io/alysons-world/zombies/ | A ruined town at dusk: hide in the camp and bonk the zombies |
+
+Each world saves on its own, so playing one never changes another.
+
+## Controls
+
+- **WASD** or arrow keys to walk, **Space** to jump
+- **Drag** to look around, **click** to dig, build or pet
+- **1–9** to pick a block, **F** to switch camera
+- On a phone or tablet: joystick to walk, **JUMP** button, tap to act
+
+## Files
+
+- `index.html`: Alyson's World
+- `new-world/index.html`: New World
+- `zombies/index.html`: Zombie Town
