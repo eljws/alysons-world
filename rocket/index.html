@@ -501,6 +501,15 @@ const SFX = {
   wormRoar() { tone('sawtooth', 90, 45, 3, 0.3); tone('sawtooth', 135, 70, 3, 0.15); burst(3, 0.35, 400, 'lowpass'); burst(2, 0.2, 2500, 'highpass'); },
   purr() { for (let i = 0; i < 6; i++) tone('sine', 60, 75, 0.4, 0.22, i * 0.45); },
   sandRush() { burst(6, 0.2, 900); burst(6, 0.15, 250, 'lowpass'); },
+  cheer() { burst(1.6, 0.25, 1500); for (let i = 0; i < 5; i++) tone('triangle', 500 + Math.random() * 400, 700 + Math.random() * 300, 0.25, 0.06, i * 0.18); },
+  shimmer() { for (let i = 0; i < 10; i++) tone('sine', 600 + i * 140, 900 + i * 160, 0.6, 0.05, i * 0.09); },
+  knock() { for (let i = 0; i < 3; i++) { tone('sine', 160, 90, 0.12, 0.4, i * 0.32); burst(0.08, 0.3, 800, 'lowpass'); } },
+  sob() { for (let i = 0; i < 4; i++) tone('sawtooth', 420 - i * 30, 300 - i * 20, 0.28, 0.08, i * 0.3); },
+  spicy() { for (let i = 0; i < 4; i++) { tone('sawtooth', 700 + i * 90, 1100, 0.18, 0.06, i * 0.15); } burst(0.8, 0.15, 3500, 'highpass'); },
+  yum() { tone('sine', 520, 780, 0.3, 0.15); tone('sine', 660, 990, 0.35, 0.12, 0.25); },
+  printer() { for (let i = 0; i < 14; i++) tone('square', 300 + (i % 3) * 120, 300 + (i % 3) * 120, 0.09, 0.03, i * 0.13); },
+  piano() { [64, 67, 72, 71, 67, 64, 65, 69, 72, 69, 65, 64].forEach((n, i) => { const f = 440 * Math.pow(2, (n - 69) / 12); tone('triangle', f, f, 0.6, 0.14, i * 0.17); tone('sine', f * 2, f * 2, 0.3, 0.04, i * 0.17); if (i % 3 === 0) tone('sine', f / 2, f / 2, 0.8, 0.1, i * 0.17); }); },
+  ring() { for (let i = 0; i < 2; i++) { tone('sine', 880, 880, 0.35, 0.12, i * 0.6); tone('sine', 1100, 1100, 0.35, 0.08, i * 0.6); } },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
@@ -548,6 +557,7 @@ const ENDINGS = [
   { id: 'mum2', name: 'Mum Stops the Launch: Part 2' },
   { id: 'clones', name: 'The Clone Keeper' },
   { id: 'worm', name: 'The Sandworm' },
+  { id: 'portal', name: 'Through the Black Hole' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
@@ -896,6 +906,30 @@ function updateMum2(bt, dt) {
     camera.position.set(605, 4, F.g.position.z - 12); camera.lookAt(F.g.position.x, -2, F.g.position.z + 8);
   }
 }
+// People for the living room
+function makeHuman(o) {
+  const g = new THREE.Group(), legs = [], arms = [];
+  for (const s2 of [-1, 1]) {
+    const l = grp(g, s2 * 0.13, 0.72, 0); box(l, 0.24, 0.72, 0.24, o.pants, 0, -0.36, 0); box(l, 0.26, 0.1, 0.28, o.shoe, 0, -0.68, 0.02); legs.push(l);
+    const a = grp(g, s2 * 0.37, 1.4, 0); box(a, 0.23, 0.3, 0.23, o.shirt, 0, -0.13, 0); box(a, 0.22, 0.44, 0.22, o.skin, 0, -0.5, 0); arms.push(a);
+  }
+  box(g, 0.5, 0.72, 0.28, o.shirt, 0, 1.08, 0);
+  const head = grp(g, 0, 1.44, 0);
+  box(head, 0.48, 0.48, 0.48, o.skin, 0, 0.24, 0);
+  for (const s2 of [-1, 1]) { box(head, 0.09, 0.08, 0.02, '#ffffff', s2 * 0.12, 0.26, 0.245); box(head, 0.05, 0.07, 0.02, o.eye, s2 * 0.1, 0.26, 0.252); if (o.long) box(head, 0.07, 0.5, 0.5, o.hair, s2 * 0.25, 0.2, -0.02); }
+  const mouth = box(head, 0.16, 0.05, 0.02, '#b8505a', 0, 0.1, 0.245);
+  box(head, 0.52, 0.12, 0.52, o.hair, 0, 0.5, 0);
+  box(head, 0.52, o.long ? 0.86 : 0.3, 0.1, o.hair, 0, o.long ? 0.06 : 0.32, -0.26);
+  if (o.bow) box(head, 0.2, 0.12, 0.08, o.bow, 0.18, 0.56, 0.12);
+  g.scale.setScalar(o.scale || 1);
+  return { g, head, legs, arms, mouth };
+}
+function labelSprite(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+  x.font = '700 34px Silkscreen, ui-monospace, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(20,20,40,0.65)'; x.fillRect(10, 8, 236, 48); x.fillStyle = color; x.fillText(text, 128, 34, 228);
+  const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); s2.scale.set(1.6, 0.4, 1); return s2;
+}
 function landingWorld(g, top, bottom, groundCol) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -1127,6 +1161,218 @@ function buildEnding(id) {
     ];
     E.sfx = [[0.4, () => padChord([50, 57, 62, 65], 0.16, 3)], [15.5, 'rumbleLow'], [19, 'sandRush'], [22.5, 'rumbleLow'], [26, 'wormRoar'], [26, 'boom'], [34.5, () => padChord([57, 61, 64, 69], 0.18, 2)], [36, 'purr'], [40.5, 'sandRush'], [45, 'sandRush'], [50.5, () => padChord([62, 66, 69, 74], 0.18, 2)], [56, 'fanfare']];
     E.say = (text) => { caption(text, 6); speak(text, 0.8); };
+  } else if (id === 'portal') {
+    // ---- inside the black hole: a tunnel of stretched, swirling light ----
+    const c = document.createElement('canvas'); c.width = 64; c.height = 512; const x = c.getContext('2d');
+    x.fillStyle = '#05030c'; x.fillRect(0, 0, 64, 512);
+    for (let i = 0; i < 260; i++) { x.fillStyle = `hsl(${Math.random() * 360},90%,${60 + Math.random() * 30}%)`; x.fillRect(Math.random() * 64, Math.random() * 512, 1 + Math.random() * 2, 8 + Math.random() * 60); }
+    const tt = new THREE.CanvasTexture(c); tt.wrapS = tt.wrapT = THREE.RepeatWrapping; tt.repeat.set(4, 6); E.tt = tt;
+    E.tunnel = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 1600, 40, 1, true), new THREE.MeshBasicMaterial({ map: tt, side: THREE.BackSide }));
+    E.tunnel.rotation.x = Math.PI / 2; E.tunnel.position.set(0, 0, -5000); g.add(E.tunnel);
+    // ---- the blob: a living shape with too many dimensions ----
+    for (const [cc, px, py, pz, sz] of [['rgba(255,80,200,0.5)', -2500, 800, -4000, 4000], ['rgba(60,220,255,0.45)', 3000, -600, -3500, 3600], ['rgba(255,220,80,0.35)', 0, 2500, 3000, 3000]]) { const n = glowSprite(cc, 'rgba(10,0,30,0.15)', sz); n.position.set(px, py, pz); g.add(n); }
+    const B = grp(g, 0, 0, 0); E.B = B;
+    const geo = new THREE.IcosahedronGeometry(100, 4); E.blobBase = geo.attributes.position.array.slice();
+    E.blob = new THREE.Mesh(geo, new THREE.MeshNormalMaterial({ transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })); B.add(E.blob);
+    const wire = (gg, col) => new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: col, wireframe: true, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+    E.knot1 = wire(new THREE.TorusKnotGeometry(140, 6, 220, 12, 2, 3), 0x6af0ff); B.add(E.knot1);
+    E.knot2 = wire(new THREE.TorusKnotGeometry(165, 4, 220, 10, 3, 7), 0xff7ae0); B.add(E.knot2);
+    E.shell = wire(new THREE.IcosahedronGeometry(190, 1), 0xfff07a); B.add(E.shell);
+    E.bits = [];
+    for (let i = 0; i < 26; i++) { const m = new THREE.Mesh(i % 2 ? new THREE.BoxGeometry(10, 10, 10) : new THREE.TetrahedronGeometry(8), new THREE.MeshNormalMaterial()); B.add(m); E.bits.push({ m, a: i * 0.9, r: 210 + (i % 5) * 18, s: 0.2 + (i % 4) * 0.08, tilt: (i % 7) * 0.4 }); }
+    // ---- the living room inside it ----
+    const L = grp(B, 0, 0, 0); E.L = L;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(13, 11), lam('#b88a5a')); fl.rotation.x = -Math.PI / 2; L.add(fl);
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.2), lam('#d8c4e8')); rug.rotation.x = -Math.PI / 2; rug.position.set(-0.6, 0.01, -1.0); L.add(rug);
+    E.backWall = box(L, 13, 3.2, 0.12, '#f2ead8', 0, 1.6, -5.5); box(L, 0.12, 3.2, 11, '#efe4cc', -6.5, 1.6, 0);
+    // the white cube shelf with the TV on top
+    box(L, 2.9, 0.78, 0.4, '#f6f6f2', 0, 0.39, -5.05);
+    for (let i = 0; i < 4; i++) { box(L, 0.6, 0.3, 0.05, '#d8d8d2', -1.08 + i * 0.72, 0.4, -4.84); if (i % 2) box(L, 0.56, 0.28, 0.3, ['#e86a6a', '#6aa8e8'][i >> 1], -1.08 + i * 0.72, 0.39, -4.96); }
+    box(L, 0.4, 0.05, 0.25, '#222222', 0, 0.8, -5.05); box(L, 0.08, 0.2, 0.08, '#222222', 0, 0.9, -5.05);
+    box(L, 2.3, 1.32, 0.08, '#111111', 0, 1.65, -5.08);
+    E.rt = new THREE.WebGLRenderTarget(512, 288);
+    E.screen = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.2), new THREE.MeshBasicMaterial({ map: E.rt.texture })); E.screen.position.set(0, 1.65, -5.03); L.add(E.screen);
+    E.tvGlow = new THREE.PointLight(0x9ad0ff, 0.8, 7); E.tvGlow.position.set(0, 1.6, -4.3); L.add(E.tvGlow);
+    // the three-seater facing the TV, the two-seater beside it, the little table in the middle, the dining table further off
+    const sofa = (px, pz, w, rot, col) => { const s3 = grp(L, px, 0, pz); s3.rotation.y = rot; box(s3, w, 0.45, 0.95, col, 0, 0.23, 0); box(s3, w, 0.55, 0.24, col, 0, 0.72, 0.36); for (const sx of [-1, 1]) box(s3, 0.22, 0.65, 0.95, col, sx * (w / 2 - 0.11), 0.33, 0); for (let i = 0; i < Math.round(w / 0.8); i++) box(s3, w / Math.round(w / 0.8) - 0.06, 0.12, 0.7, '#8a9ab8', -w / 2 + (i + 0.5) * w / Math.round(w / 0.8), 0.5, -0.05); return s3; };
+    sofa(0, 1.9, 2.5, 0, '#5a6a8a');
+    sofa(-3.3, -0.9, 1.7, -Math.PI / 2, '#5a6a8a');
+    box(L, 1.0, 0.06, 0.65, '#a0703a', -0.9, 0.42, -1.0); for (const [tx, tz] of [[-1.3, -1.25], [-0.5, -1.25], [-1.3, -0.75], [-0.5, -0.75]]) box(L, 0.06, 0.4, 0.06, '#7a5028', tx, 0.2, tz);
+    box(L, 0.25, 0.18, 0.18, '#ffffff', -1.1, 0.54, -1.0); box(L, 0.16, 0.06, 0.16, '#f4c040', -0.7, 0.48, -0.95);
+    box(L, 2.0, 0.07, 1.0, '#8a5a30', 3.9, 0.76, -2.6); for (const [tx, tz] of [[3.0, -3.0], [4.8, -3.0], [3.0, -2.2], [4.8, -2.2]]) box(L, 0.08, 0.74, 0.08, '#6a4020', tx, 0.37, tz);
+    for (const [cx, cz, ry] of [[3.4, -3.4, 0], [4.4, -3.4, 0], [3.4, -1.8, Math.PI], [4.4, -1.8, Math.PI]]) { const ch = grp(L, cx, 0, cz); ch.rotation.y = ry; box(ch, 0.45, 0.06, 0.45, '#8a5a30', 0, 0.46, 0); box(ch, 0.45, 0.5, 0.06, '#8a5a30', 0, 0.72, -0.2); for (const [a1, a2] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) box(ch, 0.05, 0.46, 0.05, '#6a4020', a1, 0.23, a2); }
+    const lampG = glowSprite('rgba(255,230,180,0.9)', 'rgba(255,200,120,0.3)', 1.2); lampG.position.set(3.9, 2.6, -2.6); L.add(lampG);
+    L.add(new THREE.AmbientLight(0xfff0e0, 0.55)); const rl = new THREE.PointLight(0xffe0b0, 1.0, 16); rl.position.set(1, 3, 0); L.add(rl);
+    // the family
+    E.dad = makeHuman({ skin: '#e8bc96', hair: '#3a2a1a', eye: '#3b2a1c', shirt: '#4a8a5a', pants: '#3a4a6a', shoe: '#333333' });
+    E.mum = makeHuman({ skin: '#f0c8a8', hair: '#5a3a22', eye: '#4a3a2a', shirt: '#e86a9a', pants: '#4a5a8a', shoe: '#7a3a3a', long: true });
+    for (const [P, px] of [[E.dad, -0.55], [E.mum, 0.55]]) { P.g.position.set(px, -0.27, 1.75); P.g.rotation.y = Math.PI; P.legs.forEach(l => { l.rotation.x = -1.5; }); L.add(P.g); }
+    E.yilin = makeHuman({ skin: '#f1cfa8', hair: '#1a1412', eye: '#3a2618', shirt: '#9a6ae0', pants: '#3a6ab0', shoe: '#ffffff', long: true, scale: 0.8 });
+    E.alyson = makeHuman({ skin: '#f6d7c3', hair: '#6b4226', eye: '#5a3a22', shirt: '#ff8ac0', pants: '#ffd84a', shoe: '#ff6fae', long: true, scale: 0.56, bow: '#ff4a8a' });
+    L.add(E.yilin.g); L.add(E.alyson.g);
+    E.tagY = labelSprite('Yilin', '#d8b8ff'); E.tagY.position.y = 2.3; E.yilin.g.add(E.tagY);
+    E.tagA = labelSprite('Alyson', '#ffc0e0'); E.tagA.position.y = 2.25; E.alyson.g.add(E.tagA);
+    E.dad.g.name = 'dad'; E.mum.g.name = 'mum'; E.yilin.g.name = 'yilin'; E.alyson.g.name = 'alyson';
+    // outside of time: a lattice of golden threads, with copies of the living room floating everywhere
+    const T = grp(B, 0, 0, 0); E.T = T; T.visible = false;
+    const lp = [];
+    for (let x = -60; x <= 60; x += 8) for (let y = -32; y <= 36; y += 8) { lp.push(x, y, -6, x, y, -130); }
+    for (let z = -6; z >= -130; z -= 8) for (let y = -32; y <= 36; y += 8) { lp.push(-60, y, z, 60, y, z); }
+    for (let z = -6; z >= -130; z -= 8) for (let x = -60; x <= 60; x += 8) { lp.push(x, -32, z, x, 36, z); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    T.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffc860, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })));
+    E.copies = [];
+    for (const [cx, cy, cz, ry] of [[-16, 10, -30, 0.2], [18, -8, -34, -0.3], [-22, -14, -52, 0.5], [24, 14, -60, -0.1], [0, 22, -46, 0.9], [-4, -22, -70, -0.6], [30, 0, -88, 0.3], [-30, 4, -96, -0.4], [8, -12, -110, 0.1]]) {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; }); cp.position.set(cx, cy, cz); cp.rotation.set(Math.sin(cx) * 0.2, ry, 0); T.add(cp); E.copies.push(cp);
+    }
+    // one moment in the lattice: everyone round the little table, eating cake
+    {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; });
+      cp.position.set(-9, 2, -22); cp.rotation.set(0.15, 0.55, 0); T.add(cp); E.cakeRoom = cp;
+      const cake = grp(cp, -0.9, 0.45, -1.0);
+      // sernik: a Polish cheesecake in many colourful layers on a biscuit base
+      const layers = ['#a8743a', '#fff6dc', '#ff9ac8', '#ffe07a', '#9be07a', '#b89aff', '#fff6dc'];
+      layers.forEach((c, i) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, i ? 0.04 : 0.03, 28), lam(c)); l.position.y = 0.015 + i * 0.04; cake.add(l); });
+      const glaze = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.172, 0.01, 28), new THREE.MeshPhongMaterial({ color: 0xff6a8a, shininess: 90 })); glaze.position.y = 0.28; cake.add(glaze);
+      for (const [sx, sz] of [[0.08, 0], [-0.04, 0.07], [-0.04, -0.07]]) box(cake, 0.035, 0.035, 0.035, '#e63e3e', sx, 0.3, sz);
+      // and a couple more cakes: chocolate, and strawberry
+      const choc = grp(cake, -0.33, -0.03, 0.18); const c1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.16, 20), lam('#6a3a1a')); c1.position.y = 0.08; choc.add(c1); const c1t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), lam('#fff6dc')); c1t.position.y = 0.17; choc.add(c1t);
+      const straw = grp(cake, 0.33, -0.03, -0.18); const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 20), lam('#ff7aa0')); c2.position.y = 0.07; straw.add(c2); const c2t = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.02, 20), lam('#ffffff')); c2t.position.y = 0.15; straw.add(c2t); box(straw, 0.04, 0.04, 0.04, '#e63e3e', 0, 0.18, 0);
+      E.cake = cake; E.wasabi = []; E.slices = [];
+      for (const [px, pz] of [[-0.9, -0.72], [-0.9, -1.28], [-1.3, -1.0], [-0.5, -1.0]]) {
+        const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 16), lam('#ffffff')); pl.position.set(px, 0.46, pz); cp.add(pl);
+        const sushi = grp(cp, px, 0.48, pz);
+        for (const ox of [-0.035, 0.035]) { box(sushi, 0.05, 0.03, 0.08, '#fafaf4', ox, 0.0, 0); box(sushi, 0.055, 0.015, 0.085, ox < 0 ? '#ff8a5a' : '#ff6a7a', ox, 0.022, 0); box(sushi, 0.056, 0.035, 0.015, '#1a2a1a', ox, 0.005, 0); }
+        if (pz < -1.1 && Math.abs(px + 0.9) < 0.01) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.05, 8), lam('#7ac23a')); w.position.set(px + 0.06, 0.5, pz + 0.03); cp.add(w); E.wasabi.push(w); }
+        E.wasabi.push(sushi);
+        const sl = grp(cp, px, 0.47, pz); ['#a8743a', '#fff6dc', '#ff9ac8', '#ffe07a', '#9be07a', '#b89aff', '#ff6a8a'].forEach((c, i) => box(sl, 0.08, 0.012, 0.06, c, 0, 0.006 + i * 0.012, 0)); E.slices.push(sl);
+      }
+      E.cakeFolks = [];
+      for (const [nm, px, py, pz, ry] of [['dad', -1.55, -0.3, -1.7, 0.78], ['mum', -0.25, -0.3, -1.75, -0.7], ['yilin', -1.85, -0.24, -0.85, Math.PI / 2], ['alyson', 0.05, -0.17, -0.85, -Math.PI / 2]]) {
+        const o = cp.getObjectByName(nm); if (!o) continue;
+        o.position.set(px, py, pz); o.rotation.set(0, ry, 0);
+        const legs = o.children.filter(ch => ch.isGroup && Math.abs(ch.position.y - 0.72) < 0.01), arms = o.children.filter(ch => ch.isGroup && Math.abs(ch.position.y - 1.4) < 0.01);
+        legs.forEach(l => { l.rotation.x = -1.5; });
+        const fork = box(arms[1] || o, 0.03, 0.2, 0.03, '#c0c0c8', 0, -0.75, 0.05);
+        const head = o.children.find(ch => ch.isGroup && Math.abs(ch.position.y - 1.44) < 0.01);
+        const steam = glowSprite('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.3)', 0.5); steam.position.set(px, py * 0 + 1.6 * (o.scale.x), pz); steam.visible = false; cp.add(steam);
+        const tears = [-1, 1].map(sd => { const tr = glowSprite('rgba(140,200,255,1)', 'rgba(80,160,255,0.4)', 0.08); tr.visible = false; cp.add(tr); return { tr, sd }; });
+        E.cakeFolks.push({ arms, head, steam, tears, nm, o, k: E.cakeFolks.length });
+      }
+    }
+    // the 3D printer on the dining table, printing a little deer
+    {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; });
+      cp.position.set(12, -4, -26); cp.rotation.set(-0.1, -0.6, 0.05); T.add(cp); E.printRoom = cp;
+      for (const nm of ['mum', 'yilin', 'alyson']) { const o = cp.getObjectByName(nm); if (o) o.visible = false; }
+      const d = cp.getObjectByName('dad'); if (d) { d.position.set(3.9, 0, -1.6); d.rotation.set(0, Math.PI, 0); d.children.forEach(ch => { if (ch.isGroup) ch.rotation.set(0, 0, 0); }); }
+      const pr = grp(cp, 3.9, 0.8, -2.7); E.printer = pr;
+      for (const [fx, fz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) box(pr, 0.04, 0.7, 0.04, '#222222', fx, 0.35, fz);
+      box(pr, 0.66, 0.04, 0.66, '#222222', 0, 0.7, 0); box(pr, 0.5, 0.03, 0.5, '#444444', 0, 0.04, 0);
+      E.gantry = grp(pr, 0, 0.5, 0); box(E.gantry, 0.62, 0.04, 0.05, '#555555', 0, 0, 0);
+      E.nozzle = grp(E.gantry, 0, 0, 0); box(E.nozzle, 0.08, 0.1, 0.08, '#d84a3a', 0, -0.03, 0);
+      const deer = grp(pr, 0, 0.06, 0); E.deer = deer; const DC = '#ff8c2a';
+      box(deer, 0.22, 0.1, 0.09, DC, 0, 0.14, 0);
+      for (const [lx, lz] of [[-0.08, -0.03], [0.08, -0.03], [-0.08, 0.03], [0.08, 0.03]]) box(deer, 0.025, 0.1, 0.025, DC, lx, 0.05, lz);
+      box(deer, 0.04, 0.1, 0.04, DC, 0.1, 0.22, 0); box(deer, 0.08, 0.05, 0.05, DC, 0.13, 0.28, 0);
+      for (const sz2 of [-1, 1]) { box(deer, 0.015, 0.08, 0.015, DC, 0.1, 0.34, sz2 * 0.02); box(deer, 0.04, 0.015, 0.015, DC, 0.11, 0.37, sz2 * 0.03); }
+    }
+    // the piano by the wall: Yilin plays, Alyson dances
+    {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; });
+      cp.position.set(-2, 9, -40); cp.rotation.set(0.12, 0.7, -0.05); T.add(cp); E.pianoRoom = cp;
+      const pn = grp(cp, -6.05, 0, 2.6);
+      box(pn, 0.6, 1.25, 1.6, '#2a1a14', 0, 0.63, 0); box(pn, 0.32, 0.06, 1.5, '#f4f4f0', 0.42, 0.76, 0);
+      for (let i = 0; i < 10; i++) if (i % 7 !== 2 && i % 7 !== 6) box(pn, 0.18, 0.05, 0.06, '#111111', 0.37, 0.8, -0.66 + i * 0.15);
+      box(pn, 0.4, 0.1, 0.06, '#2a1a14', 0.2, 0.75, 0.8); box(pn, 0.4, 0.1, 0.06, '#2a1a14', 0.2, 0.75, -0.8);
+      box(cp, 0.5, 0.45, 0.9, '#3a2a20', -5.2, 0.23, 2.6);
+      const y = cp.getObjectByName('yilin'); if (y) { y.position.set(-5.2, -0.15, 2.6); y.rotation.set(0, -Math.PI / 2, 0); y.children.forEach(ch => { if (ch.isGroup && Math.abs(ch.position.y - 0.72) < 0.01) ch.rotation.set(-1.5, 0, 0); }); }
+      const a = cp.getObjectByName('alyson'); if (a) { a.position.set(-4.4, 0, 1.6); a.rotation.set(0, -2.2, 0); }
+      E.pianist = y; E.dancer = a;
+      E.notes = [0, 1, 2, 3].map(i => { const n = textSprite('♪', 0.35); n.material.color.set(['#ff9ac8', '#9ad0ff', '#ffe07a', '#b8ff9a'][i]); cp.add(n); return n; });
+    }
+    // making this very game together at the dining table, with an AI on the laptop
+    {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; });
+      cp.position.set(-18, -10, -34); cp.rotation.set(0.1, 0.9, -0.08); T.add(cp); E.gameRoom = cp;
+      E.makers = [];
+      for (const [nm, px, py, pz, ry] of [['dad', 3.4, -0.26, -1.8, Math.PI], ['mum', 4.4, -0.26, -1.8, Math.PI], ['yilin', 3.4, -0.12, -3.4, 0], ['alyson', 4.4, 0.08, -3.4, 0]]) {
+        const o = cp.getObjectByName(nm); if (!o) continue;
+        o.position.set(px, py, pz); o.rotation.set(0, ry, 0);
+        o.children.forEach(ch => { if (ch.isGroup && Math.abs(ch.position.y - 0.72) < 0.01) ch.rotation.set(-1.5, 0, 0); });
+        E.makers.push({ o, py, arms: o.children.filter(ch => ch.isGroup && Math.abs(ch.position.y - 1.4) < 0.01), k: E.makers.length });
+      }
+      const lap = grp(cp, 3.9, 0.8, -2.3); box(lap, 0.5, 0.02, 0.34, '#9aa0aa', 0, 0.01, 0);
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.3), new THREE.MeshBasicMaterial({ map: E.rt.texture })); scr.position.set(0, 0.17, -0.16); scr.rotation.x = -0.25; scr.rotation.y = Math.PI; lap.add(scr);
+      const scr2 = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.3), new THREE.MeshBasicMaterial({ map: E.rt.texture })); scr2.position.set(0, 0.17, -0.155); scr2.rotation.x = -0.25; lap.add(scr2);
+      E.bubbles = [['A black hole!', '#ffd84a', 3.4, -1.8], ['Add a sandworm!', '#ffb070', 4.4, -1.8], ['Make Mum fly in!', '#d8b8ff', 3.4, -3.4], ['More endings!', '#ffc0e0', 4.4, -3.4]].map(([txt, col, bx2, bz], i) => { const b = labelSprite(txt, col); b.scale.set(1.3, 0.33, 1); b.userData = { bx2, bz, i }; cp.add(b); return b; });
+      const ai = labelSprite('AI: on it! ✨', '#9ff0c8'); ai.scale.set(1.2, 0.3, 1); ai.position.set(3.9, 1.55, -2.3); cp.add(ai); E.aiTag = ai;
+    }
+    // a video call from Yilin's mum in China, on the TV
+    {
+      const cp = L.clone(true); cp.traverse(o => { if (o.isLight) o.visible = false; });
+      cp.position.set(20, 10, -52); cp.rotation.set(-0.08, -0.4, 0.06); T.add(cp); E.callRoom = cp;
+      const cc = document.createElement('canvas'); cc.width = 320; cc.height = 180; E.callCanvas = cc;
+      E.callTex = new THREE.CanvasTexture(cc); const callMat = new THREE.MeshBasicMaterial({ map: E.callTex });
+      cp.traverse(o => { if (o.isMesh && o.material && o.material.map === E.rt.texture) o.material = callMat; });
+      E.callers = [];
+      for (const [nm, px, pz] of [['dad', -1.3, -2.6], ['mum', 1.3, -2.6], ['yilin', -0.4, -3.0], ['alyson', 0.4, -3.1]]) {
+        const o = cp.getObjectByName(nm); if (!o) continue;
+        o.position.set(px, 0, pz); o.rotation.set(0, Math.PI, 0);
+        o.children.forEach(ch => { if (ch.isGroup) ch.rotation.set(0, 0, 0); });
+        E.callers.push({ o, arms: o.children.filter(ch => ch.isGroup && Math.abs(ch.position.y - 1.4) < 0.01), k: E.callers.length });
+      }
+    }
+    E.drawCall = (wave) => {
+      const x = E.callCanvas.getContext('2d'), w = 320, h = 180;
+      x.fillStyle = '#f6e6d0'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#d8c0a0'; x.fillRect(0, 120, w, 60);
+      for (const lx of [50, 270]) { x.fillStyle = '#7a1a1a'; x.fillRect(lx - 1, 0, 2, 22); x.fillStyle = '#e02a2a'; x.beginPath(); x.ellipse(lx, 40, 20, 18, 0, 0, 7); x.fill(); x.fillStyle = '#ffd84a'; x.fillRect(lx - 12, 56, 24, 4); x.fillRect(lx - 2, 60, 4, 10); }
+      // a blocky mum waving from far away
+      x.fillStyle = '#c8302a'; x.fillRect(128, 98, 64, 82);
+      x.fillStyle = '#f0c8a0'; x.fillRect(132, 44, 56, 56);
+      x.fillStyle = '#1a1412'; x.fillRect(128, 38, 64, 16); x.fillRect(128, 38, 10, 52); x.fillRect(182, 38, 10, 52);
+      x.fillStyle = '#ffffff'; x.fillRect(144, 64, 9, 8); x.fillRect(167, 64, 9, 8); x.fillStyle = '#3a2618'; x.fillRect(147, 65, 5, 7); x.fillRect(170, 65, 5, 7);
+      x.fillStyle = '#b8505a'; x.fillRect(150, 84, 20, 5);
+      x.fillStyle = '#f0c8a0'; if (wave) { x.fillRect(196, 60, 14, 44); x.fillRect(194, 46, 18, 16); } else { x.fillRect(200, 76, 14, 40); x.fillRect(206, 62, 18, 16); }
+      x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(0, 150, w, 30);
+      x.fillStyle = '#ffffff'; x.font = '700 18px sans-serif'; x.textAlign = 'left'; x.fillText('📞 Video call: China', 10, 171);
+      x.fillStyle = '#e02a2a'; x.font = '900 30px sans-serif'; x.textAlign = 'center'; x.fillText('你好!', 255, 128);
+      x.fillStyle = '#2ad04a'; x.beginPath(); x.arc(300, 20, 7, 0, 7); x.fill();
+      E.callTex.needsUpdate = true;
+    };
+    E.drawCall(false); E.callWave = false;
+    E.floater = makeAstronaut(); E.floater.group.position.set(0, 0.8, -7.2); B.add(E.floater.group); E.floater.group.visible = false;
+    // what the TV shows: a camera outside the blob, watching a little rocket circle it
+    E.tvCam = new THREE.PerspectiveCamera(50, 16 / 9, 1, 20000); E.tvCam.layers.enable(1);
+    E.tvRocket = makeRocket(); E.tvRocket.stage1.visible = false; E.tvRocket.group.traverse(o => o.layers.set(1)); g.add(E.tvRocket.group);
+    E.pre = () => {
+      E.screen.visible = false;
+      renderer.setRenderTarget(E.rt); renderer.render(scene, E.tvCam); renderer.setRenderTarget(null);
+      E.screen.visible = true;
+    };
+    E.lines = [
+      [0.5, 'Through the black hole... everything is stretching and swirling...'],
+      [7, 'We popped out somewhere... impossible.'],
+      [11, "A planet that isn't a planet. A living blob, with too many dimensions."],
+      [15, "And we're falling right into it!"],
+      [17.5, 'Wait... is that... a living room?'],
+      [21.5, "There's a family watching TV. And on the TV... it's us! They're playing this game!"],
+      [26.5, 'Yilin and Alyson are chasing each other around the little table!'],
+      [31, 'Everyone is laughing and having so much fun.'],
+      [35.5, 'Then everything opened up. I was floating outside of time.'],
+      [40, 'Every moment of that room, all at once. Like sushi night, when Dad ate a big blob of wasabi...'],
+      [41.6, '"TOO SPICY!" 😭'],
+      [42.8, 'So everyone had sernik, a rainbow Polish cheesecake, and lots of other cakes too! 🍰'],
+      [44.2, 'The 3D printer, printing a little deer, one layer at a time. 🦌'],
+      [46.2, 'And music: Yilin at the piano, Alyson dancing along. 🎹'],
+      [48.2, 'And there they were... making this very game with an AI. Rocket, black hole, every ending, laughing the whole time. 🤖'],
+      [50.6, "And the time Yilin's mum called all the way from China! 'Nǐ hǎo! Hello from China!' 📞"],
+      [52.8, 'I knocked on the back of the TV... and Alyson looked up, and waved. 👋'],
+      [56.2, 'Maybe the whole adventure... was a game all along. 🎮'],
+    ];
+    E.sfx = [[0.3, 'whoosh'], [6, 'boom'], [6.5, 'shimmer'], [8, () => padChord([55, 62, 66, 71], 0.18, 2)], [16, 'shimmer'], [21.5, 'cheer'], [26.5, 'giggle'], [28.5, 'giggle'], [31, 'cheer'], [33, 'giggle'], [35.3, () => padChord([45, 52, 57, 61, 64], 0.24, 3)], [35.5, 'shimmer'], [41.4, 'spicy'], [41.9, 'sob'], [43, 'yum'], [44.2, 'printer'], [46.2, 'piano'], [48.3, 'cheer'], [49.3, 'giggle'], [50.4, 'ring'], [51.6, 'cheer'], [53, 'knock'], [54, 'giggle'], [56.7, 'fanfare']];
+    E.say = (text) => { caption(text, text.startsWith('"') ? 2 : 4.8); speak(text.replace(/"/g, ''), text.startsWith('"') ? 1.4 : 0.9); };
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
     E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
@@ -1385,6 +1631,122 @@ function updateEnding(E, lt, dt) {
     else if (lt < 40) { camera.position.set(wp2.x + 34, 8, wp2.z + 40); camera.lookAt(wp2.x - 12, 12, wp2.z - 12); }
     else if (sunset) { camera.position.set(wp2.x - 12, 16, 44); camera.lookAt(wp2.x + 10, Math.max(2, wp2.y - 2), 0); }
     else { const a = (lt - 50) * 0.12; camera.position.set(dx + 800 + Math.sin(a) * 52, 18, Math.cos(a) * 52); camera.lookAt(dx + 800, 3, 0); }
+  } else if (E.id === 'portal') {
+    const inTunnel = lt < 6;
+    E.tunnel.visible = inTunnel; E.B.visible = !inTunnel;
+    if (Math.abs(lt - 6) < dt) flash('#fff', 1200);
+    // the blob wobbles in shapes that don't quite make sense
+    if (!inTunnel) {
+      const p = E.blob.geometry.attributes.position, b = E.blobBase;
+      for (let i = 0; i < p.count; i++) {
+        const x = b[i * 3], y = b[i * 3 + 1], z = b[i * 3 + 2];
+        const k = 1 + 0.13 * Math.sin(x * 0.04 + lt * 1.3) * Math.cos(y * 0.05 - lt) + 0.08 * Math.sin(z * 0.07 + lt * 2.1);
+        p.setXYZ(i, x * k, y * k, z * k);
+      }
+      p.needsUpdate = true; E.blob.geometry.computeVertexNormals();
+      E.blob.rotation.y += dt * 0.15; E.blob.rotation.x = Math.sin(lt * 0.3) * 0.3;
+      E.knot1.rotation.set(lt * 0.2, lt * 0.13, 0); E.knot2.rotation.set(-lt * 0.11, 0, lt * 0.17); E.shell.rotation.set(0, -lt * 0.07, lt * 0.05);
+      E.bits.forEach(b2 => { b2.a += dt * b2.s; b2.m.position.set(Math.cos(b2.a) * b2.r, Math.sin(b2.a * 1.3 + b2.tilt) * 60, Math.sin(b2.a) * b2.r); b2.m.rotation.x += dt; b2.m.rotation.y += dt * 1.3; });
+    }
+    // the TV's own little rocket circling the blob
+    const ta = lt * 0.6, trp = V(Math.cos(ta) * 260, 40 + Math.sin(lt) * 20, Math.sin(ta) * 260);
+    E.tvRocket.group.position.copy(trp); E.tvRocket.group.scale.setScalar(1.6); E.tvRocket.group.quaternion.setFromUnitVectors(V(0, 1, 0), V(-Math.sin(ta), 0, Math.cos(ta)));
+    flicker(E.tvRocket.flame2, 1, t);
+    E.tvCam.position.set(Math.cos(ta - 0.5) * 520, 180, Math.sin(ta - 0.5) * 520); E.tvCam.lookAt(trp.clone().multiplyScalar(0.5));
+    // the family
+    const cheer = (lt > 21.5 && lt < 25) || (lt > 31 && lt < 35);
+    [E.dad, E.mum].forEach((P, i) => {
+      P.arms.forEach((a, k) => { a.rotation.set(cheer ? -2.7 + Math.sin(lt * 9 + k + i) * 0.3 : -0.9, 0, 0); });
+      P.head.rotation.set(Math.sin(lt * 4 + i) * (cheer ? 0.15 : 0.03), lt > 26 && lt < 31 ? (i ? 0.6 : -0.6) : 0, 0);
+      P.g.position.y = -0.27 + (cheer ? Math.abs(Math.sin(lt * 7 + i)) * 0.06 : 0);
+      P.mouth.scale.set(1, cheer ? 3 : 1, 1);
+    });
+    // Yilin and Alyson chase each other round the little table, then swap who is chasing
+    const dir = lt < 29 ? 1 : -1, w = dir * 1.7 * lt, cx = -0.9, cz = -1.0;
+    for (const [P, off] of [[E.yilin, 0], [E.alyson, -1.4 * dir]]) {
+      const a = w + off, px = cx + Math.cos(a) * 1.35, pz = cz + Math.sin(a) * 1.05;
+      P.g.position.set(px, Math.abs(Math.sin(lt * 12 + off)) * 0.05, pz);
+      P.g.rotation.y = Math.atan2(-Math.sin(a) * 1.35 * dir, Math.cos(a) * 1.05 * dir);
+      const sw = Math.sin(lt * 13 + off) * 0.8;
+      P.legs.forEach((l, k) => { l.rotation.x = (k ? 1 : -1) * sw; }); P.arms.forEach((ar, k) => { ar.rotation.set((k ? -1 : 1) * sw, 0, 0); });
+      P.mouth.scale.set(1, 2.5, 1);
+    }
+    E.tagY.visible = E.tagA.visible = lt > 25;
+    // outside of time
+    const lattice = lt >= 35 && lt < 55.7;
+    E.T.visible = lattice; E.floater.group.visible = lattice; E.backWall.visible = !lattice;
+    if (lattice) {
+      // wasabi first (spicy!), then cake
+      const spicy = lt > 41.2 && lt < 42.4, cakeTime = lt >= 42.4;
+      E.cake.visible = cakeTime; E.slices.forEach(sl => { sl.visible = cakeTime; }); E.wasabi.forEach(w => { w.visible = !cakeTime; });
+      E.cakeFolks.forEach(f => {
+        const me = spicy && f.nm === 'dad';
+        if (f.arms[1]) f.arms[1].rotation.set(me ? -0.4 : -1.9 - Math.max(0, Math.sin(lt * 3 + f.k * 1.7)) * 0.6, 0, me ? 0.6 : 0);
+        if (f.arms[0]) f.arms[0].rotation.set(me ? -2.6 : -0.8, 0, me ? -0.6 : 0);
+        if (f.head) f.head.rotation.set(me ? -0.2 : 0, me ? Math.sin(lt * 40) * 0.35 : 0, 0);
+        f.steam.visible = me && Math.sin(lt * 20) > -0.3; f.steam.position.y += me ? dt * 0.6 : 0; if (!me) f.steam.position.y = 1.4;
+        // Dad's tears run down, then everyone is happy again with cake
+        const crying = f.nm === 'dad' && lt > 41.5 && lt < 42.9;
+        f.tears.forEach(({ tr, sd }) => { tr.visible = crying; const k = (lt * 2.5 + (sd > 0 ? 0.5 : 0)) % 1; const ry = f.o.rotation.y; tr.position.set(f.o.position.x + Math.sin(ry) * 0.26 + Math.cos(ry) * sd * 0.12, 1.55 - k * 0.5, f.o.position.z + Math.cos(ry) * 0.26 - Math.sin(ry) * sd * 0.12); });
+        if (f.nm !== 'dad' && spicy && f.head) f.head.rotation.set(0, Math.sin(lt * 2) * 0.4, 0);
+      });
+      // the printer head zips about while the deer grows layer by layer
+      const pk = seg(lt, 36, 46);
+      E.deer.scale.set(1, Math.max(0.02, pk), 1); E.gantry.position.y = 0.08 + pk * 0.36;
+      E.nozzle.position.set(Math.sin(lt * 23) * 0.12, 0, Math.cos(lt * 17) * 0.06);
+      // the piano: hands bob on the keys, Alyson bounces, notes float up
+      if (E.pianist) E.pianist.children.forEach(ch => { if (ch.isGroup && Math.abs(ch.position.y - 1.4) < 0.01) ch.rotation.set(-1.3 + Math.sin(lt * 14 + ch.position.x * 10) * 0.25, 0, 0); });
+      if (E.dancer) { E.dancer.position.y = Math.abs(Math.sin(lt * 6)) * 0.15; E.dancer.rotation.y = -2.2 + Math.sin(lt * 3) * 0.5; E.dancer.children.forEach(ch => { if (ch.isGroup && Math.abs(ch.position.y - 1.4) < 0.01) ch.rotation.set(0, 0, (ch.position.x > 0 ? 1 : -1) * (2.2 + Math.sin(lt * 6) * 0.4)); }); }
+      // laughing and bouncing while the ideas pop up one by one
+      E.makers.forEach(m => { m.o.position.y = m.py + Math.abs(Math.sin(lt * 7 + m.k)) * 0.05; m.arms.forEach((ar, j) => ar.rotation.set(lt > 48 && (m.k + j) % 2 ? -2.6 + Math.sin(lt * 9 + m.k) * 0.3 : -0.9, 0, 0)); });
+      E.bubbles.forEach(b => { const k = seg(lt, 48.1 + b.userData.i * 0.5, 48.1 + b.userData.i * 0.5 + 2); b.visible = k > 0 && k < 1; b.position.set(b.userData.bx2, 2.0 + k * 0.6, b.userData.bz); b.material.opacity = 1 - k * k; });
+      E.aiTag.visible = lt > 49;
+      const wv = Math.sin(lt * 6) > 0; if (wv !== E.callWave) { E.callWave = wv; E.drawCall(wv); }
+      E.callers.forEach(c => { c.o.position.y = Math.abs(Math.sin(lt * 5 + c.k)) * 0.04; c.arms.forEach((ar, j) => ar.rotation.set(0, 0, (j ? -1 : 1) * (j === 1 ? 2.6 + Math.sin(lt * 9 + c.k) * 0.4 : 0))); }); E.aiTag.position.y = 1.5 + Math.sin(lt * 3) * 0.05;
+      E.notes.forEach((n, i) => { const k2 = (lt * 0.6 + i / 4) % 1; n.position.set(-5.4, 1.4 + k2 * 1.4, 2.6 + Math.sin(k2 * 6 + i) * 0.4); n.material.opacity = 1 - k2; });
+      E.copies.forEach((cp, i) => { cp.rotation.y += dt * 0.03 * (i % 2 ? 1 : -1); cp.position.y += Math.sin(lt * 0.5 + i) * dt * 0.3; });
+      const F = E.floater;
+      F.group.position.set(-1.8 + Math.sin(lt * 0.7) * 0.2, 1.2 + Math.sin(lt * 1.1) * 0.15, -6.4); F.group.rotation.set(0.05, 0, Math.sin(lt * 0.5) * 0.08);
+      F.arms[1].rotation.set(lt > 52.8 && lt < 54.6 ? -1.6 + Math.abs(Math.sin(lt * 10)) * 0.4 : -0.3, 0, 0); F.arms[0].rotation.set(-0.3, 0, 0);
+      F.head.rotation.y = Math.sin(lt * 0.4) * 0.2;
+      if (lt > 53.3) {
+        // Alyson stops, looks up at the TV, and waves
+        const A = E.alyson;
+        A.g.position.set(2.0, 0, -3.5); A.g.rotation.y = Math.PI + 0.3; A.legs.forEach(l => { l.rotation.x = 0; });
+        A.arms[1].rotation.set(0, 0, 2.6 + Math.sin(lt * 9) * 0.35); A.arms[0].rotation.set(0, 0, 0); A.head.rotation.set(-0.35, 0, 0);
+        const Y = E.yilin; Y.g.position.set(2.6, 0, -2.4); Y.g.rotation.y = Math.PI - 0.3; Y.legs.forEach(l => { l.rotation.x = 0; }); Y.arms.forEach(ar => ar.rotation.set(0, 0, 0)); Y.head.rotation.set(-0.2, 0, 0);
+      }
+    }
+    // the rocket: through the tunnel, then falling into the blob and shrinking into the TV
+    if (inTunnel) {
+      E.tt.offset.y -= dt * 2.5; E.tunnel.rotation.y += dt * 1.2;
+      R.position.set(Math.sin(lt * 2.3) * 2, Math.cos(lt * 1.9) * 2, -5600 + lt * 60); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, 1)); R.scale.setScalar(0.4);
+      camera.position.set(R.position.x * 0.4, R.position.y * 0.4 + 2, R.position.z - 18); camera.lookAt(R.position.clone().add(V(0, 0, 20)));
+      shake = 0.3;
+    } else {
+      const fall = smooth(seg(lt, 6, 16.5)), into = smooth(seg(lt, 16, 19));
+      const start = V(120, 420, 520), mid = V(0, 3, 6), tv = V(0, 1.65, -5.0);
+      const rp = lt < 16.5 ? start.clone().lerp(mid, fall) : mid.clone().lerp(tv, into);
+      R.position.copy(rp); R.visible = lt < 19;
+      R.scale.setScalar(lt < 16 ? 1.2 : lerp(0.06, 0.01, into));
+      R.quaternion.setFromUnitVectors(V(0, 1, 0), (lt < 16.5 ? mid.clone().sub(start) : tv.clone().sub(mid)).normalize());
+      shake = lt > 14 && lt < 16.5 ? 0.6 : 0;
+      if (lt < 10) { camera.position.set(400, 300, 700); camera.lookAt(rp.clone().lerp(V(0, 0, 0), 0.5)); }
+      else if (lt < 16) { camera.position.copy(rp).add(V(30, 40, 60)); camera.lookAt(0, 0, 0); }
+      else if (lt < 21.5) { const k = smooth(seg(lt, 16, 21.5)); camera.position.set(lerp(40, 1.2, k), lerp(30, 2.3, k), lerp(70, 4.6, k)); camera.lookAt(lerp(0, -0.3, k), lerp(0, 1.1, k), lerp(0, -3, k)); }
+      else if (lt < 26.5) { camera.position.set(0.2, 1.9, 3.4); camera.lookAt(0, 1.4, -5); }
+      else if (lt < 31) { camera.position.set(1.8, 1.4, 1.2); camera.lookAt(-1.0, 0.6, -1.0); }
+      else if (lt < 35) { camera.position.set(5.6, 3.4, 4.4); camera.lookAt(-0.8, 0.8, -1.4); }
+      else if (lt < 40) { const k = smooth(seg(lt, 35, 40)); camera.position.set(lerp(30, 14, k), lerp(16, 6, k), lerp(-60, -30, k)); camera.lookAt(0, 1.2, -7); }
+      else if (lt < 44) { const k = seg(lt, 40, 44); E.cakeRoom.updateMatrixWorld(); camera.position.copy(E.cakeRoom.localToWorld(V(lerp(-0.6, -0.9, k), lerp(1.5, 1.25, k), lerp(1.0, 0.6, k)))); camera.lookAt(E.cakeRoom.localToWorld(V(-0.9, 0.45, -1.05))); }
+      else if (lt < 46) { const k = seg(lt, 44, 46); E.printRoom.updateMatrixWorld(); camera.position.copy(E.printRoom.localToWorld(V(lerp(5.4, 4.9, k), 1.9, lerp(-1.0, -1.6, k)))); camera.lookAt(E.printRoom.localToWorld(V(3.9, 1.0, -2.7))); }
+      else if (lt < 48) { const k = seg(lt, 46, 48); E.pianoRoom.updateMatrixWorld(); camera.position.copy(E.pianoRoom.localToWorld(V(lerp(-2.6, -3.2, k), 2.0, lerp(3.6, 3.0, k)))); camera.lookAt(E.pianoRoom.localToWorld(V(-5.3, 1.1, 2.3))); }
+      else if (lt < 50.4) { const k = seg(lt, 48, 50.4); E.gameRoom.updateMatrixWorld(); camera.position.copy(E.gameRoom.localToWorld(V(lerp(7.6, 7.1, k), 2.7, lerp(-2.4, -2.7, k)))); camera.lookAt(E.gameRoom.localToWorld(V(3.9, 1.1, -2.6))); }
+      else if (lt < 52.6) { const k = seg(lt, 50.4, 52.6); E.callRoom.updateMatrixWorld(); camera.position.copy(E.callRoom.localToWorld(V(lerp(3.4, 2.9, k), 1.9, lerp(-0.8, -1.3, k)))); camera.lookAt(E.callRoom.localToWorld(V(-0.3, 1.4, -4.4))); }
+      else if (lt < 55.7) { camera.position.set(2.6, 2.9, -8.4); camera.lookAt(1.6, 0.9, -3.0); }
+      else { const k = smooth(seg(lt, 55.7, 60)); camera.position.set(lerp(5.6, 260, k), lerp(3.4, 120, k), lerp(4.4, 300, k)); camera.lookAt(0, 0, 0); }
+    }
+    hudEl.textContent = lt < 6 ? 'LOCATION       ???' : lt < 17 ? 'DIMENSIONS     7... 11... 26...' : lattice ? 'TIME           ALL OF IT, AT ONCE' : '';
   } else if (E.id === 'whale') {
     const w = E.whale.g, k = seg(lt, 4, 30);
     w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
@@ -1413,8 +1775,9 @@ const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FI
 const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
 const CLONE_FIN = END + 60;
 const longEnd = () => ending.id === 'clones' || ending.id === 'worm';
-const stops = () => ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
-const finT = () => longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
+const PORTAL_FIN = END + 60;
+const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -1487,6 +1850,15 @@ function makeEvents() {
         [r + 38, () => caption('"Mum will never know..." 😇', 3.5)],
       );
     }
+  } else if (ending.id === 'portal') {
+    list = ev.filter(([at]) => at < BH_ORBIT + 9.5);
+    list.push(
+      [EAT_IN - 2, () => { caption("Wait... we're not slingshotting...", 3.5); padChord([45, 52, 57, 64], 0.28, 1.5); }],
+      [EAT_IN + 2, () => { caption("We're going INTO the black hole!", 3.5); speak("We're going into the black hole!"); }],
+      [EAT_IN + 6, () => caption('Hold on tight! 🌀', 3)],
+      [EAT_GONE, () => { setFade(1); stopPad(1); SFX.whoosh(); }],
+      [END, () => setFade(0)],
+    );
   } else if (ending.id === 'eaten') {
     // No slingshot: the black hole pulls the rocket in
     list = ev.filter(([at]) => at < BH_ORBIT + 9.5);
@@ -1649,6 +2021,7 @@ function film(dt) {
     if (t < WARP) warp.l.visible = false;
     hudEl.textContent = hudLines(`${Math.round(160 + lt * 900)} km`, t >= WARP ? 'HYPERDRIVE' : `${Math.round(28000 + lt * 1500)} km/h`);
   } else if (t < END || (eaten && t < EAT_END)) {
+    const intoHole = eaten || ending.id === 'portal';
     scenery('bh'); warp.l.visible = false;
     const lt = t - BH;
     R.visible = true; R.scale.setScalar(0.012); rocket.stage1.visible = false;
@@ -1666,7 +2039,7 @@ function film(dt) {
       const k = t < BH_OUT ? 0 : smooth(seg(t, BH_OUT, END)), u = (t - BH_ORBIT) / (BH_OUT - BH_ORBIT);
       const phi = 0.65 + u * Math.PI * 2.1 + k * 1.2, r = 4.6 + k * k * 30;
       rp = V(r * Math.sin(phi), 1.1 + k * 3, r * Math.cos(phi));
-      if (eaten && t > EAT_IN) {
+      if (intoHole && t > EAT_IN) {
         // spiralling in, faster and faster, stretched like spaghetti
         const e = smooth(seg(t, EAT_IN, EAT_GONE)), p0 = 0.65 + ((EAT_IN - BH_ORBIT) / (BH_OUT - BH_ORBIT)) * Math.PI * 2.1;
         const ph = p0 + (t - EAT_IN) * (0.6 + e * 2.5), rr = lerp(4.6, 0.92, e);
@@ -1683,7 +2056,7 @@ function film(dt) {
         if (bh.visible) { camera.updateMatrixWorld(); bhMat.uniforms.camPos.value.copy(camera.position); bhMat.uniforms.camWorld.value.copy(camera.matrixWorld); bhMat.uniforms.invProj.value.copy(camera.projectionMatrixInverse); }
         if (shake > 0) camera.position.add(V((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
         skyDome.position.copy(camera.position); updatePuffs(dt);
-        if (t >= EAT_END - 0.05 && state === 'fly') finish();
+        if (eaten && t >= EAT_END - 0.05 && state === 'fly') finish();
         return;
       }
       const tang = V(Math.cos(phi), 0, -Math.sin(phi)), rad = V(Math.sin(phi), 0, Math.cos(phi));
@@ -1698,7 +2071,7 @@ function film(dt) {
     bhLight.intensity = 2.2;
     const dist = rp.length();
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
-  } else if (t < (longEnd() ? CLONE_FIN : FIN) && !eaten) {
+  } else if (t < (ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : FIN) && !eaten) {
     if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else if (typeof s === 'function') s(); else SFX[s](); }, done: t > END + a })); }
     scenery('end');
     const lt = t - END;
@@ -1727,7 +2100,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -1790,6 +2163,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - (lastNow || now)) / 1000); lastNow = now;
   if (state === 'fly') { t += dt; film(dt); } else if (state === 'start') idle(now);
   towerLight.material.opacity = (Math.sin(now / 300) > 0) ? 1 : 0.2;
+  if (state === 'fly' && endScene && endScene.pre && endScene.g.visible) endScene.pre();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
