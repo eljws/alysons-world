@@ -485,6 +485,13 @@ const SFX = {
   powerdown() { tone('sawtooth', 300, 40, 1.6, 0.18); tone('sine', 120, 30, 1.6, 0.3); },
   ping() { tone('sine', 1760, 1760, 1.4, 0.1); tone('sine', 2637, 2637, 1.0, 0.05, 0.05); },
   glitch() { for (let i = 0; i < 4; i++) tone('square', 200 + Math.random() * 2000, 100 + Math.random() * 400, 0.05, 0.08, i * 0.07); burst(0.25, 0.3, 3500, 'highpass'); },
+  tick() { tone('square', 2200, 2200, 0.015, 0.05); },
+  ticks() { for (let i = 0; i < 24; i++) tone('square', 2200, 2200, 0.015, 0.05, i * 0.14); },
+  page() { burst(0.25, 0.2, 3200, 'highpass'); },
+  creak() { tone('sawtooth', 170, 260, 0.9, 0.05); tone('sawtooth', 240, 180, 0.6, 0.04, 0.8); },
+  snore() { for (let i = 0; i < 3; i++) { tone('sawtooth', 60, 95, 1.2, 0.06, i * 2.4); burst(1.0, 0.12, 300, 'lowpass'); } },
+  crickets() { for (let i = 0; i < 16; i++) for (let k = 0; k < 3; k++) tone('sine', 4300, 4500, 0.035, 0.03, i * 0.75 + k * 0.07); },
+  sneaky() { const ns = [57, 60, 62, 63, 62, 60, 57, 56, 57, 60, 62, 63, 65, 63, 62, 60]; ns.forEach((n, i) => { const f = 440 * Math.pow(2, (n - 69) / 12); tone('triangle', f, f, 0.14, 0.13, i * 0.3); if (i % 2 === 0) tone('sine', f / 2, f / 2, 0.2, 0.12, i * 0.3); }); },
   fanfare() { [[60, 0], [64, 0.25], [67, 0.5], [72, 0.75], [76, 1.2], [79, 1.45], [84, 1.9]].forEach(([n, t0]) => { tone('triangle', 440 * Math.pow(2, (n - 69) / 12), 440 * Math.pow(2, (n - 69) / 12), 0.7, 0.16, t0); }); },
 };
 // Mission control speaks through the browser's own voice
@@ -529,13 +536,16 @@ const ENDINGS = [
   { id: 'dino', name: 'Dino Friends' },
   { id: 'mum', name: 'Mum Stops the Launch' },
   { id: 'singularity', name: 'The Singularity' },
+  { id: 'mum2', name: 'Mum Stops the Launch: Part 2' },
 ];
 let found = [];
 try { found = JSON.parse(localStorage.getItem('rocket-endings') || '[]'); } catch (e) { found = []; }
 let ending = null, endScene = null;
 function pickEnding() {
-  const fresh = ENDINGS.filter(e => !found.includes(e.id));
-  const pool = fresh.length ? fresh : ENDINGS.filter(e => !ending || e.id !== ending.id);
+  if (ending && ending.id === 'mum' && !found.includes('mum2')) return ENDINGS.find(e => e.id === 'mum2');
+  const ok = (e) => e.id !== 'mum2' || found.includes('mum');
+  const fresh = ENDINGS.filter(e => !found.includes(e.id) && ok(e));
+  const pool = fresh.length ? fresh : ENDINGS.filter(e => ok(e) && (!ending || e.id !== ending.id));
   return pool[Math.floor(Math.random() * pool.length)];
 }
 function makeSaucer() {
@@ -683,9 +693,198 @@ function makeMum() {
   for (const s of [-1, 1]) { const th = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.32, 12), lam('#55575e')); th.position.set(s * 0.18, -0.4, 0); pack.add(th); const f = makeFlame(); f.scale.setScalar(0.09); f.position.set(s * 0.18, -0.56, 0); pack.add(f); flames.push(f); }
   const paper = testPaper(); paper.position.set(0, -0.85, 0.12); arms[1].add(paper);
   const kid = makeAstronaut(); kid.group.scale.setScalar(0.55); kid.group.position.set(-0.55, 0.2, 0.25); kid.group.rotation.y = 0.4; kid.group.visible = false; g.add(kid.group);
-  return { g, head, legs, arms, flames, paper, kid };
+  return { g, head, legs, arms, flames, paper, kid, pack };
 }
-let mumObj = null;
+let mumObj = null, m2 = null;
+function textSprite(text, size) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
+  x.font = '700 40px Silkscreen, ui-monospace, monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 6; x.strokeStyle = '#1a1a2e'; x.strokeText(text, 64, 34); x.fillStyle = '#ffffff'; x.fillText(text, 64, 34);
+  const s2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); s2.scale.set(size * 2, size, 1); return s2;
+}
+function canvasPlane(w, h, cw, ch, draw, extra) {
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; draw(c.getContext('2d'), cw, ch);
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial(Object.assign({ map: new THREE.CanvasTexture(c) }, extra || {})));
+}
+// The pilot in pyjamas
+function makeKid() {
+  const g = new THREE.Group(), SKIN = '#f0c49c', PJ = '#4a78d8', legs = [], arms = [];
+  for (const s of [-1, 1]) {
+    const l = grp(g, s * 0.13, 0.72, 0); box(l, 0.24, 0.72, 0.24, PJ, 0, -0.36, 0); box(l, 0.25, 0.1, 0.27, '#ffffff', 0, -0.68, 0.02); legs.push(l);
+    const a = grp(g, s * 0.37, 1.4, 0); box(a, 0.23, 0.6, 0.23, PJ, 0, -0.28, 0); box(a, 0.2, 0.18, 0.2, SKIN, 0, -0.66, 0); arms.push(a);
+  }
+  box(g, 0.5, 0.72, 0.28, PJ, 0, 1.08, 0);
+  for (const [x, y] of [[-0.12, 1.25], [0.1, 1.0], [-0.05, 0.85], [0.14, 1.3]]) box(g, 0.08, 0.08, 0.02, '#ffd84a', x, y, 0.15);
+  const head = grp(g, 0, 1.44, 0);
+  box(head, 0.48, 0.48, 0.48, SKIN, 0, 0.24, 0); box(head, 0.5, 0.16, 0.5, '#5a3520', 0, 0.48, 0); box(head, 0.5, 0.3, 0.1, '#5a3520', 0, 0.32, -0.22);
+  for (const s of [-1, 1]) { box(head, 0.09, 0.08, 0.02, '#ffffff', s * 0.12, 0.26, 0.245); box(head, 0.05, 0.07, 0.02, '#2f6fbf', s * 0.1, 0.26, 0.252); }
+  const mouth = box(head, 0.14, 0.04, 0.02, '#8a4444', 0, 0.1, 0.245);
+  return { g, head, legs, arms, mouth };
+}
+function makeJetpack() {
+  const g = new THREE.Group(); box(g, 0.5, 0.6, 0.24, '#8a8f9a', 0, 0, 0); box(g, 0.5, 0.08, 0.26, '#e85a8a', 0, 0.2, 0);
+  const flames = [];
+  for (const s of [-1, 1]) { const th = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.32, 12), lam('#55575e')); th.position.set(s * 0.18, -0.4, 0); g.add(th); const f = makeFlame(); f.scale.setScalar(0.09); f.position.set(s * 0.18, -0.56, 0); f.visible = false; g.add(f); flames.push(f); }
+  return { g, flames };
+}
+function buildMum2() {
+  const g = new THREE.Group(), M = { g };
+  // ---- bedroom (8 by 7, with a window in the back wall and a door in the left wall) ----
+  const room = grp(g, 0, 0, 0); M.room = room;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 7), lam('#b07a4a')); floor.rotation.x = -Math.PI / 2; room.add(floor);
+  const WALL = '#a8c8e8';
+  box(room, 8, 0.1, 7, '#e8eef4', 0, 3.25, 0);
+  box(room, 3.3, 3.2, 0.1, WALL, -2.35, 1.6, -3.5); box(room, 3.3, 3.2, 0.1, WALL, 2.35, 1.6, -3.5);
+  box(room, 1.4, 1.0, 0.1, WALL, 0, 0.5, -3.5); box(room, 1.4, 1.0, 0.1, WALL, 0, 2.7, -3.5);
+  box(room, 0.1, 3.2, 3.0, WALL, -4, 1.6, -2.0); box(room, 0.1, 3.2, 3.0, WALL, -4, 1.6, 2.0); box(room, 0.1, 1.1, 1.0, WALL, -4, 2.65, 0);
+  box(room, 0.1, 3.2, 7, WALL, 4, 1.6, 0);
+  M.door = grp(room, -4, 0, -0.5); box(M.door, 0.06, 2.1, 1.0, '#8a5a34', 0, 1.05, 0.5);
+  // window: the sky outside, day fading into a starry night with a moon
+  M.dayWin = canvasPlane(1.4, 1.2, 128, 110, (x, w, h) => { x.fillStyle = '#8fd0ff'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.beginPath(); x.arc(40, 40, 16, 0, 7); x.arc(60, 36, 20, 0, 7); x.arc(80, 42, 14, 0, 7); x.fill(); }, { transparent: true });
+  M.dayWin.position.set(0, 1.6, -3.62); room.add(M.dayWin);
+  M.nightWin = canvasPlane(1.4, 1.2, 128, 110, (x, w, h) => { x.fillStyle = '#0a1030'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; for (let i = 0; i < 40; i++) x.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); x.fillStyle = '#fff6c8'; x.beginPath(); x.arc(92, 32, 14, 0, 7); x.fill(); x.fillStyle = '#0a1030'; x.beginPath(); x.arc(99, 28, 12, 0, 7); x.fill(); }, { transparent: true, opacity: 0 });
+  M.nightWin.position.set(0, 1.6, -3.66); room.add(M.nightWin);
+  box(room, 1.6, 0.1, 0.2, '#ffffff', 0, 1.0, -3.42); box(room, 0.08, 1.3, 0.12, '#ffffff', 0, 1.6, -3.46);
+  for (const s of [-1, 1]) box(room, 0.4, 1.6, 0.06, '#ff9ac8', s * 0.95, 1.55, -3.4);
+  // bed, desk, lamp, books, poster, clock
+  box(room, 2.0, 0.5, 2.4, '#7a5a3a', -2.8, 0.25, -2.2); box(room, 2.0, 0.22, 1.9, '#5fa0e8', -2.8, 0.6, -1.95); box(room, 1.2, 0.2, 0.45, '#ffffff', -2.8, 0.62, -3.1);
+  box(room, 0.9, 0.08, 1.8, '#c8965a', 3.45, 0.78, -1.0);
+  for (const z of [-1.8, -0.2]) for (const x of [3.1, 3.8]) box(room, 0.08, 0.78, 0.08, '#8a5a34', x, 0.39, z);
+  box(room, 0.5, 0.06, 0.5, '#8a5a34', 2.55, 0.47, -1.0); box(room, 0.06, 0.6, 0.5, '#8a5a34', 2.3, 0.78, -1.0);
+  for (let i = 0; i < 4; i++) box(room, 0.3, 0.07, 0.42, ['#e63e3e', '#3a8ae8', '#4cc35a', '#fcd030'][i], 3.6, 0.86 + i * 0.07, -0.2);
+  box(room, 0.32, 0.02, 0.44, '#ffffff', 3.2, 0.83, -1.0);
+  box(room, 0.18, 0.05, 0.18, '#333333', 3.7, 0.84, -1.7); const arm2 = box(room, 0.04, 0.5, 0.04, '#333333', 3.7, 1.1, -1.7);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.22, 16, 1, true), lam('#ffd84a', { side: THREE.DoubleSide })); shade.position.set(3.6, 1.36, -1.6); room.add(shade);
+  M.lampGlow = glowSprite('rgba(255,230,160,0.9)', 'rgba(255,200,100,0.3)', 1.6); M.lampGlow.position.set(3.6, 1.25, -1.6); room.add(M.lampGlow);
+  M.lamp = new THREE.PointLight(0xffd090, 0, 9); M.lamp.position.set(3.4, 1.3, -1.5); room.add(M.lamp);
+  const poster = canvasPlane(1.0, 1.4, 100, 140, (x, w, h) => { x.fillStyle = '#10163a'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; x.fillRect(42, 30, 16, 60); x.fillStyle = '#e63e3e'; x.beginPath(); x.moveTo(42, 30); x.lineTo(50, 12); x.lineTo(58, 30); x.fill(); x.fillStyle = '#ff9a3a'; x.beginPath(); x.moveTo(44, 90); x.lineTo(50, 115); x.lineTo(56, 90); x.fill(); x.fillStyle = '#ffd84a'; x.font = '700 13px sans-serif'; x.textAlign = 'center'; x.fillText('SPACE!', 50, 134); });
+  poster.position.set(3.94, 1.9, 1.2); poster.rotation.y = -Math.PI / 2; room.add(poster);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), new THREE.MeshBasicMaterial({ color: 0xffffff })); face.position.set(-1.6, 2.4, -3.44); room.add(face);
+  M.hourHand = grp(room, -1.6, 2.4, -3.43); box(M.hourHand, 0.04, 0.16, 0.01, '#222', 0, 0.08, 0);
+  M.minHand = grp(room, -1.6, 2.4, -3.425); box(M.minHand, 0.03, 0.25, 0.01, '#222', 0, 0.12, 0);
+  // a starry backdrop through the open window
+  M.backdrop = canvasPlane(14, 8, 256, 150, (x, w, h) => { x.fillStyle = '#0a1030'; x.fillRect(0, 0, w, h); x.fillStyle = '#ffffff'; for (let i = 0; i < 120; i++) x.fillRect(Math.random() * w, Math.random() * h, 1.2, 1.2); x.fillStyle = '#fff6c8'; x.beginPath(); x.arc(180, 40, 14, 0, 7); x.fill(); });
+  M.backdrop.position.set(0, 2.5, -9); room.add(M.backdrop);
+  // ---- the hallway, where mum dozes in her armchair under the jetpack's hook ----
+  const hf = new THREE.Mesh(new THREE.PlaneGeometry(5, 3), lam('#9a6a3a')); hf.rotation.x = -Math.PI / 2; hf.position.set(-6.5, 0, 0); room.add(hf);
+  box(room, 5, 3.2, 0.1, '#e8d0a8', -6.5, 1.6, -1.5); box(room, 0.1, 3.2, 3, '#e8d0a8', -9, 1.6, 0); box(room, 5, 0.1, 3, '#f4ece0', -6.5, 3.25, 0);
+  box(room, 1.1, 0.45, 0.9, '#8a5a8a', -7.2, 0.23, -0.7); box(room, 1.1, 1.0, 0.2, '#8a5a8a', -7.2, 0.8, -1.1); box(room, 0.18, 0.7, 0.9, '#7a4a7a', -7.7, 0.6, -0.7); box(room, 0.18, 0.7, 0.9, '#7a4a7a', -6.7, 0.6, -0.7);
+  box(room, 0.3, 0.06, 0.12, '#8a5a34', -5.6, 1.95, -1.42);
+  const hallLight = new THREE.PointLight(0xffe0b0, 0.5, 6); hallLight.position.set(-6.5, 2.8, 0); room.add(hallLight);
+  M.mum = makeMum(); M.mum.pack.visible = false; M.mum.paper.visible = false; M.mum.flames.forEach(f => { f.visible = false; }); room.add(M.mum.g);
+  M.zs = [0, 1, 2].map(i => { const z = textSprite('Z', 0.25 + i * 0.07); room.add(z); return z; });
+  M.kid = makeKid(); room.add(M.kid.g);
+  M.pack = makeJetpack(); room.add(M.pack.g);
+  // ---- outside: the house at night ----
+  const ext = grp(g, 300, 0, 0); M.ext = ext;
+  const nightSky = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { top: { value: new THREE.Color(0x050a24) }, bottom: { value: new THREE.Color(0x2a1a4a) } }, vertexShader: skyMat.vertexShader, fragmentShader: skyMat.fragmentShader }));
+  nightSky.renderOrder = -2; ext.add(nightSky); M.nightSky = nightSky;
+  ext.add(makeStars(2500, 4000, 5, 2));
+  const eg = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), lam('#1f3a24')); eg.rotation.x = -Math.PI / 2; ext.add(eg);
+  box(ext, 10, 6, 8, '#d8c8a8', 0, 3, 0);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(7.8, 3.4, 4), lam('#7a3a2a')); roof.position.set(0, 7.7, 0); roof.rotation.y = Math.PI / 4; ext.add(roof);
+  for (const [x, y, lit] of [[1.5, 4.2, 1], [-2.5, 4.2, 0], [-2.5, 1.6, 0], [2.8, 1.6, 0]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2), new THREE.MeshBasicMaterial({ color: lit ? 0xffd890 : 0x1a2a50 })); w.position.set(x, y, 4.02); ext.add(w); }
+  box(ext, 1.2, 2.2, 0.1, '#5a3a2a', 0.2, 1.1, 4.02);
+  const moon = glowSprite('rgba(255,250,220,1)', 'rgba(200,200,255,0.3)', 120); moon.position.set(-300, 400, -900); ext.add(moon);
+  { const R = rng(9); for (let i = 0; i < 40; i++) { const tr = grp(ext, (R() - 0.5) * 300, 0, (R() - 0.5) * 300 - 40); if (Math.abs(tr.position.x) < 12 && Math.abs(tr.position.z) < 12) continue; box(tr, 0.6, 3, 0.6, '#3a2a1a', 0, 1.5, 0); const b = new THREE.Mesh(new THREE.SphereGeometry(2 + R(), 10, 8), lam('#163a1a')); b.position.y = 4; tr.add(b); } }
+  for (let i = 0; i < 60; i++) { const l = glowSprite('rgba(255,220,140,0.9)', 'rgba(255,180,80,0.3)', 2.5); l.position.set((Math.random() - 0.5) * 900, 0.6, -150 - Math.random() * 700); ext.add(l); }
+  ext.add(new THREE.AmbientLight(0x6070c0, 0.35));
+  // ---- space, with Earth below ----
+  const sp = grp(g, 600, 0, 0); M.sp = sp;
+  sp.add(makeStars(4000, 6000, 15, 2));
+  const e2 = makeEarth(700); e2.position.set(0, -800, 200); sp.add(e2); M.earth2 = e2;
+  const sun2 = glowSprite('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)', 500); sun2.position.set(-2000, 900, 3000); sp.add(sun2);
+  M.flyer = makeKid(); M.flyPack = makeJetpack(); M.flyPack.g.position.set(0, 1.1, -0.28); M.flyer.g.add(M.flyPack.g);
+  g.add(M.flyer.g);
+  return M;
+}
+// Where the pilot walks, sneaking: [time, x, z]
+const SNEAK = [[15.5, 2.6, -0.4], [17, 2.0, 0.2], [19.5, -3.8, 0.0], [21, -5.6, -0.75], [23.5, -5.6, -0.75], [25.5, -3.8, 0.0], [26.8, 0, -2.6]];
+function sneakAt(bt) {
+  for (let i = 0; i < SNEAK.length - 1; i++) {
+    const [t0, x0, z0] = SNEAK[i], [t1, x1, z1] = SNEAK[i + 1];
+    if (bt <= t1) { const k = smooth(seg(bt, t0, t1)); return { x: lerp(x0, x1, k), z: lerp(z0, z1, k), moving: bt > t0 && bt < t1 && (x0 !== x1 || z0 !== z1), dx: x1 - x0, dz: z1 - z0 }; }
+  }
+  const last = SNEAK[SNEAK.length - 1]; return { x: last[1], z: last[2], moving: false, dx: 0, dz: -1 };
+}
+function updateMum2(bt, dt) {
+  const M = m2, K = M.kid, night = smooth(seg(bt, 5.5, 9));
+  const inRoom = bt < 29.5, outside = bt >= 29.5 && bt < 34.5, inSpace = bt >= 34.5;
+  M.room.visible = inRoom; M.ext.visible = outside; M.sp.visible = inSpace; M.flyer.g.visible = !inRoom;
+  hemi.intensity = inRoom ? lerp(0.7, 0.18, night) : 0.35; sunLight.intensity = inRoom ? lerp(0.9, 0.05, night) : (inSpace ? 0.9 : 0.15);
+  hudEl.textContent = inRoom ? `TIME           ${night < 0.5 ? '4:00 PM' : '10:30 PM'}` : '';
+  if (inRoom) {
+    M.dayWin.material.opacity = 1 - night; M.nightWin.material.opacity = night;
+    M.lamp.intensity = night * 1.6; M.lampGlow.material.opacity = night;
+    const spin = bt < 5.5 ? bt * 0.05 : bt < 9 ? 0.3 + (bt - 5.5) * 6 : 21.3;
+    M.minHand.rotation.z = -spin * Math.PI * 2; M.hourHand.rotation.z = -spin * Math.PI / 6;
+    M.door.rotation.y = bt > 10.2 && bt < 14 ? -1.3 * smooth(seg(bt, 10.2, 10.8)) * (1 - smooth(seg(bt, 13.3, 14))) : (bt > 16.8 && bt < 26 ? -1.3 : 0);
+    // mum says goodnight from the door, then dozes in her armchair
+    const Mu = M.mum;
+    if (bt < 14) { Mu.g.position.set(-4.6, 0, 0.1); Mu.g.rotation.set(0, Math.PI / 2, 0); Mu.g.visible = bt > 10.2; Mu.arms[1].rotation.set(0, 0, bt > 11 && bt < 13 ? -2.6 - Math.sin(bt * 9) * 0.3 : 0); Mu.legs.forEach(l => { l.rotation.x = 0; }); Mu.head.rotation.set(0, 0, 0); }
+    else { Mu.g.visible = true; Mu.g.position.set(-7.2, -0.25, -0.55); Mu.g.rotation.set(0, 0, 0); Mu.legs.forEach(l => { l.rotation.x = -1.5; }); Mu.arms.forEach(a => a.rotation.set(-0.3, 0, 0)); Mu.head.rotation.set(0.25, 0, 0.35 + Math.sin(bt * 1.3) * 0.05); }
+    M.zs.forEach((z, i) => { z.visible = bt > 14; const k = ((bt * 0.5 + i / 3) % 1); z.position.set(-7.0 + k * 0.6, 2.3 + k * 0.9, -0.4); z.material.opacity = 1 - k; });
+    // the jetpack on its hook, until it is grabbed
+    const P = M.pack, grabbed = bt > 22;
+    if (!grabbed) { P.g.position.set(-5.6, 1.55, -1.3); P.g.rotation.set(0, 0, 0); }
+    // the pilot: studying, yawning, then sneaking
+    if (bt < 15.5) {
+      K.g.position.set(2.62, -0.25, -1.0); K.g.rotation.set(0, Math.PI / 2, 0);
+      K.legs.forEach(l => { l.rotation.x = -1.5; });
+      const yawn = bt > 8 && bt < 10;
+      K.arms.forEach((a, i) => { a.rotation.set(yawn ? -2.8 : -1.1, 0, yawn ? (i ? -0.3 : 0.3) : 0); });
+      K.head.rotation.set(yawn ? -0.3 : 0.35 + Math.sin(bt * 1.5) * 0.06, 0, bt > 14.5 ? -0.9 : 0);
+      K.mouth.scale.set(1, yawn ? 4 : 1, 1);
+    } else {
+      const p = sneakAt(bt), tip = p.moving ? Math.sin(bt * 7) : 0;
+      K.g.position.set(p.x, Math.abs(tip) * 0.05, p.z);
+      K.g.rotation.set(0, Math.atan2(p.dx, p.dz), 0);
+      K.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * tip * 0.7 - (p.moving ? 0.2 : 0); });
+      K.arms.forEach((a, i) => { a.rotation.set(p.moving ? -0.6 : 0, 0, p.moving ? (i ? -0.5 : 0.5) : 0); });
+      K.head.rotation.set(0, Math.sin(bt * 2) * 0.3, 0); K.mouth.scale.set(1, 1, 1);
+      if (bt > 21 && bt < 22.5) K.arms[1].rotation.set(-2.4, 0, 0);
+      if (grabbed) {
+        const back = V(0, 1.1, -0.28).applyAxisAngle(V(0, 1, 0), K.g.rotation.y);
+        P.g.position.copy(K.g.position).add(back); P.g.rotation.set(0, K.g.rotation.y, 0);
+      }
+      // climbing out of the window and away
+      if (bt > 27.6) {
+        const k = smooth(seg(bt, 27.6, 29.5));
+        K.g.position.set(0, lerp(0, 1.6, k), lerp(-2.6, -6, k)); K.g.rotation.set(-0.3 * k, Math.PI, 0);
+        P.g.position.copy(K.g.position).add(V(0, 1.1, 0.28)); P.g.rotation.set(-0.3 * k, Math.PI, 0);
+        P.flames.forEach(f => flicker(f, k > 0.05 ? 1 : 0, t));
+        M.dayWin.visible = M.nightWin.visible = false;
+      } else { P.flames.forEach(f => { f.visible = false; }); M.dayWin.visible = M.nightWin.visible = true; }
+    }
+    // camera shots around the room
+    const kp = K.g.position;
+    if (bt < 5.5) { camera.position.set(1.2, 1.8, 1.4); camera.lookAt(3.0, 1.0, -1.0); }
+    else if (bt < 10.2) { camera.position.set(0.5, 2.0, 3.2); camera.lookAt(0.6, 1.5, -2.8); }
+    else if (bt < 14) { camera.position.set(1.8, 1.7, 2.6); camera.lookAt(-4, 1.3, 0); }
+    else if (bt < 17) { camera.position.set(1.2, 1.5, 0.6); camera.lookAt(2.6, 1.3, -1.2); }
+    else if (bt < 19.6) { camera.position.set(0.6, 2.3, 3.0); camera.lookAt(kp.x, 1.0, kp.z); }
+    else if (bt < 23.5) { camera.position.set(-7.4, 2.2, 1.35); camera.lookAt(-6.2, 1.0, -0.9); }
+    else if (bt < 27.6) { camera.position.set(0.6, 2.3, 3.0); camera.lookAt(kp.x, 1.0, kp.z); }
+    else { camera.position.set(1.6, 1.6, 0.2); camera.lookAt(0, 1.7, -3.6); }
+    return;
+  }
+  // flying: up out of the bedroom window, over the house, and into space
+  const F = M.flyer, fp = M.flyPack;
+  F.legs.forEach((l, i) => { l.rotation.x = 0.25 + Math.sin(t * 5 + i) * 0.1; });
+  F.arms.forEach((a, i) => { a.rotation.set(-0.3, 0, i ? -0.4 : 0.4); });
+  fp.flames.forEach(f => flicker(f, 1, t));
+  if (outside) {
+    const k = seg(bt, 29.5, 34.5), e = k * k;
+    F.g.position.set(301.5 + Math.sin(k * 6) * 2, 4.2 + e * 120, 4.6 + k * 10); F.g.rotation.set(-0.35, 0, Math.sin(k * 6) * 0.2);
+    M.nightSky.material.uniforms.top.value.setRGB(lerp(0.02, 0, k), lerp(0.04, 0, k), lerp(0.14, 0.02, k));
+    camera.position.set(312, 3 + e * 70, 26); camera.lookAt(F.g.position);
+  } else {
+    const k = seg(bt, 34.5, 41);
+    M.earth2.userData.globe.rotation.y += dt * 0.02; M.earth2.userData.clouds.rotation.y += dt * 0.026;
+    F.g.position.set(600 + Math.sin(bt) * 1.5, 0, k * 120); F.g.rotation.set(1.2, 0, Math.sin(bt * 1.3) * 0.25);
+    camera.position.set(605, 4, F.g.position.z - 12); camera.lookAt(F.g.position.x, -2, F.g.position.z + 8);
+  }
+}
 function landingWorld(g, top, bottom, groundCol) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -946,9 +1145,9 @@ function updateEnding(E, lt, dt) {
 // ---------- The film: everything is worked out from the time, so skipping ahead just works ----------
 const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_OUT = 72, END = 80, FIN = 110;
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
-const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34;
-const stops = () => ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
-const finT = () => ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
+const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
+const stops = () => ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const finT = () => ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
   const ev = [
@@ -987,7 +1186,7 @@ function makeEvents() {
       [28, () => caption(`${pilot} climbs out and waves.`, 4.5)],
       [33, () => { caption('Maybe next time! 🔧', 5); speak('Maybe next time!'); }],
     );
-  } else if (ending.id === 'mum') {
+  } else if (ending.id === 'mum' || ending.id === 'mum2') {
     // Mum flies in on a jetpack with a failed test, and the launch is off
     list = ev.filter(([at]) => at <= 14);
     list.push(
@@ -999,6 +1198,28 @@ function makeEvents() {
       [26, () => { caption(`Mum flies ${pilot} home to study more. 📚`, 4); SFX.jet(); }],
       [30, () => caption('Maybe next time... after the homework! ✏️', 4)],
     );
+    if (ending.id === 'mum2') {
+      list = list.filter(([at]) => at < 29);
+      const r = ROOM_T;
+      list.push(
+        [r - 1, () => setFade(1)], [r, () => setFade(0)],
+        [r + 0.5, () => { caption(`${pilot}'s bedroom. Study, study, study... 📚`, 4.5); SFX.page(); }],
+        [r + 3, () => SFX.page()],
+        [r + 5.5, () => { caption('Hours go by...', 3); SFX.ticks(); }],
+        [r + 9, () => { caption("It's night time. 🌙", 3); SFX.crickets(); }],
+        [r + 10.5, () => { SFX.creak(); caption('"Goodnight! Keep studying, sweetie!"', 3.5); speak('Goodnight! Keep studying, sweetie!', 1.35); }],
+        [r + 14.5, () => caption(`But ${pilot} can't stop thinking about space...`, 3)],
+        [r + 17, () => { caption('Shhh... tiptoe, tiptoe... 🤫', 3); SFX.sneaky(); }],
+        [r + 19.6, () => { caption("Mum is fast asleep. And there's her JETPACK!", 3.5); SFX.snore(); }],
+        [r + 22, () => { caption('Got it! 😏', 2.5); SFX.clunk(); }],
+        [r + 23.5, () => SFX.sneaky()],
+        [r + 26.8, () => caption('Out the window...', 2.5)],
+        [r + 28, () => SFX.jet()],
+        [r + 29.5, () => { caption(`${pilot} blasts off into the night sky! 🚀`, 4); SFX.jet(); }],
+        [r + 34.5, () => { caption('Off to space after all! 🌍✨', 3.5); SFX.fanfare(); }],
+        [r + 38, () => caption('"Mum will never know..." 😇', 3.5)],
+      );
+    }
   } else if (ending.id === 'eaten') {
     // No slingshot: the black hole pulls the rocket in
     list = ev.filter(([at]) => at < BH_ORBIT + 9.5);
@@ -1037,8 +1258,13 @@ function film(dt) {
   let engine = 0, dull = 0;
   shake = 0;
   rocket.astro.arms[1].rotation.z = 0; rocket.astro.arms[1].rotation.x = 0;
-  const fizz = ending.id === 'fizzle', eaten = ending.id === 'eaten', mum = ending.id === 'mum', early = fizz || mum;
-  if (early && t >= (fizz ? FIZZ_END : MUM_END)) { if (state === 'fly') finish(); }
+  const fizz = ending.id === 'fizzle', eaten = ending.id === 'eaten', mum2 = ending.id === 'mum2', mum = ending.id === 'mum' || mum2, early = fizz || mum;
+  if (early && t >= (fizz ? FIZZ_END : mum2 ? MUM2_END : MUM_END)) { if (state === 'fly') finish(); }
+  else if (mum2 && t >= ROOM_T) {
+    scenery('none'); R.visible = false; if (mumObj) mumObj.g.visible = false;
+    if (!m2) { m2 = buildMum2(); scene.add(m2.g); }
+    updateMum2(t - ROOM_T, dt);
+  }
   else if (t < SPACE || early) {
     scenery('pad');
     R.visible = true; R.scale.setScalar(1); R.quaternion.identity();
@@ -1234,7 +1460,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
@@ -1245,6 +1471,8 @@ function begin() {
   if (window.speechSynthesis) speechSynthesis.cancel();
   if (endScene) { scene.remove(endScene.g); endScene = null; }
   if (mumObj) { scene.remove(mumObj.g); mumObj = null; }
+  if (m2) { scene.remove(m2.g); m2 = null; }
+  hemi.intensity = 0.7; sunLight.intensity = 0.9; rocket.group.visible = true;
   ending = pickEnding();
   events = makeEvents(); t = 0; state = 'fly'; shown = '';
   rocket.stage1.visible = true; rocket.flame2.visible = false;
