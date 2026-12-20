@@ -113,7 +113,7 @@
 
 <div id="xui" hidden>
   <p id="x-hint"></p>
-  <button type="button" class="xbtn" id="x-fly">🛸 FLY INTO THE RELAY</button>
+  <button type="button" class="xbtn" id="x-fly">🛸 FLY INTO THE STATION</button>
   <button type="button" class="go" id="x-engage" hidden>🚀 ENGAGE</button>
   <button type="button" class="again2" id="x-leave" hidden>↩ LEAVE THE MAP</button>
   <button type="button" class="again2" id="explore-exit">🏠 EXIT</button>
@@ -2755,35 +2755,81 @@ function xWorld(info) {
   }
   return W;
 }
-// ---- the relay: every node has one. Fly in, plot a course on its star map, then engage ----
-const RELAY_AT = V(150, 40, 90), PARK_AT = V(60, 10, 230);
-function xRelay() {
-  const g = new THREE.Group(), add = (m) => { g.add(m); return m; };
-  const core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(9, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })));
-  const halo = add(glowSprite('rgba(255,255,255,1)', 'rgba(106,240,255,0.45)', 110));
-  const rings = [[26, 0x6af0ff], [34, 0xffffff], [42, 0xb48aff]].map(([r, c], i) => { const m = add(new THREE.Mesh(new THREE.TorusGeometry(r, 1.3, 8, 80), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }))); m.userData.axis = [V(1, 0, 0), V(0, 1, 0), V(1, 1, 0).normalize()][i]; return m; });
-  // six long crystal spikes give it its shape: a star made of light
-  for (const d of [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)]) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(4, 0), new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); s.scale.set(1, 7, 1); s.position.copy(d).multiplyScalar(52); s.quaternion.setFromUnitVectors(V(0, 1, 0), d); add(s); }
-  // the gate the ship flies through
-  const gate = add(new THREE.Mesh(new THREE.TorusGeometry(15, 1.6, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })));
-  const hit = add(new THREE.Mesh(new THREE.SphereGeometry(50, 12, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
-  const lab = labelSprite('RELAY', '#ffd27a'); lab.scale.set(48, 12, 1); lab.position.y = 62; add(lab);
-  return { g, core, halo, rings, gate, hit, lab };
+// ---- the relay station: a whole space station with a hangar the ship flies into ----
+const RELAY_AT = V(170, 40, 60), PARK_AT = V(40, 10, 260);
+function xRelay(name) {
+  const g = new THREE.Group(), add = (m, p) => { (p || g).add(m); return m; };
+  const metal = lam('#b8bcc6'), dark = lam('#4a505c'), basic = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: o !== undefined, opacity: o === undefined ? 1 : o, blending: o !== undefined ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: o === undefined });
+  g.add(new THREE.AmbientLight(0xffffff, 0.5)); const sl = new THREE.DirectionalLight(0xffffff, 0.8); sl.position.set(1, 1, 1.5); g.add(sl);
+  // the hub, with the hangar in its nose
+  const hub = add(new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 80, 32), metal)); hub.rotation.x = Math.PI / 2;
+  for (const z of [-30, -10, 10, 30]) { const b = add(new THREE.Mesh(new THREE.TorusGeometry(30.5, 1.2, 6, 40), dark)); b.position.z = z; }
+  const nose = add(new THREE.Mesh(new THREE.CylinderGeometry(24, 30, 10, 32), metal)); nose.rotation.x = Math.PI / 2; nose.position.z = 45;
+  add(new THREE.Mesh(new THREE.BoxGeometry(34, 20, 4), basic(0x05070c))).position.z = 49;
+  const field = add(new THREE.Mesh(new THREE.PlaneGeometry(34, 20), basic(0x6af0ff, 0.18))); field.position.z = 51.2;
+  for (const [w, h, x, y] of [[38, 2, 0, 11], [38, 2, 0, -11], [2, 22, 18, 0], [2, 22, -18, 0]]) add(new THREE.Mesh(new THREE.BoxGeometry(w, h, 3), basic(0xffd27a))).position.set(x, y, 50.5);
+  // the spinning habitat ring, on four spokes, with rows of lit windows
+  const spin = add(new THREE.Group());
+  add(new THREE.Mesh(new THREE.TorusGeometry(85, 8, 14, 72), metal), spin);
+  for (let i = 0; i < 4; i++) { const sp = add(new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 56, 8), dark), spin); const a = i * Math.PI / 2 + Math.PI / 4; sp.position.set(Math.cos(a) * 57, Math.sin(a) * 57, 0); sp.rotation.z = a - Math.PI / 2; }
+  { const n = 140, pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pos.set([Math.cos(a) * 85, Math.sin(a) * 85, (i % 2 ? 1 : -1) * 8.3], i * 3); } const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffe9a8, size: 3, sizeAttenuation: false })), spin); }
+  // solar wings
+  for (const s of [-1, 1]) { const arm = add(new THREE.Mesh(new THREE.BoxGeometry(40, 3, 3), dark)); arm.position.set(s * 48, 0, -30); for (let k = 0; k < 3; k++) { const p = add(new THREE.Mesh(new THREE.BoxGeometry(34, 0.8, 26), lam('#1f3a8a'))); p.position.set(s * (78 + k * 36), 0, -30); add(new THREE.Mesh(new THREE.BoxGeometry(34.4, 0.9, 1), lam('#9aa0aa')), p); } }
+  // the antenna, with its blinking light
+  const ant = add(new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.6, 70, 8), dark)); ant.position.set(0, 55, -20);
+  const tip = add(glowSprite('rgba(255,90,90,1)', 'rgba(255,0,0,0.4)', 10)); tip.position.set(0, 92, -20);
+  // the relay heart at the back: the crystal that folds space, in its rings
+  const heart = add(new THREE.Group()); heart.position.z = -62;
+  const core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(12, 1), basic(0xffffff)), heart);
+  const halo = add(glowSprite('rgba(255,255,255,1)', 'rgba(106,240,255,0.45)', 120), heart);
+  const rings = [[22, 0x6af0ff], [28, 0xffffff], [34, 0xb48aff]].map(([r, c], i) => { const m = add(new THREE.Mesh(new THREE.TorusGeometry(r, 1.1, 8, 64), basic(c, 0.9)), heart); m.userData.axis = [V(1, 0, 0), V(0, 1, 0), V(1, 1, 0).normalize()][i]; return m; });
+  // approach lights running out from the hangar, blinking in sequence
+  const lights = []; for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const l = add(glowSprite('rgba(255,220,140,1)', 'rgba(255,180,60,0.4)', 5)); l.position.set(s * 14, -9, 60 + i * 14); l.userData.i = i; lights.push(l); }
+  const hit = add(new THREE.Mesh(new THREE.SphereGeometry(95, 12, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
+  const lab = labelSprite('RELAY STATION · ' + name, '#ffd27a'); lab.scale.set(90, 22, 1); lab.position.y = 112; g.add(lab);
+  return { g, core, halo, rings, spin, lights, tip, field, hit };
 }
+// inside every station: a docking tunnel and a round control room with the star map
+function xInside() {
+  const I = new THREE.Group(); I.position.set(0, 6000, 0);
+  const pl = new THREE.PointLight(0x6af0ff, 0.5, 700); pl.position.set(0, 60, 0); I.add(pl);
+  const wallM = new THREE.MeshLambertMaterial({ color: 0x0c1118, side: THREE.BackSide });
+  // the tunnel, from the hangar doors to the control room
+  const tunnel = new THREE.Mesh(new THREE.BoxGeometry(70, 46, 640), wallM); tunnel.position.set(0, -20, 600); I.add(tunnel);
+  for (let z = 300; z < 920; z += 40) {
+    for (const [w, h, x, y] of [[70, 3, 0, 2], [70, 3, 0, -42], [3, 46, 34, -20], [3, 46, -34, -20]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 4), lam('#1e2530')); f.position.set(x, y, z); I.add(f); }
+    for (const x of [-33, 33]) { const st = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 26), new THREE.MeshBasicMaterial({ color: (z / 40) % 2 ? 0x6af0ff : 0xffd27a })); st.position.set(x, -10, z + 20); I.add(st); }
+    const cl = new THREE.Mesh(new THREE.BoxGeometry(30, 1, 6), new THREE.MeshBasicMaterial({ color: 0xdff8ff })); cl.position.set(0, 1, z + 20); I.add(cl);
+  }
+  // the control room
+  const room = new THREE.Mesh(new THREE.CylinderGeometry(300, 300, 240, 48, 1, true), wallM); room.position.y = 50; I.add(room);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(300, 48), lam('#070a10')); floor.rotation.x = -Math.PI / 2; floor.position.y = -62; I.add(floor);
+  const ceil = new THREE.Mesh(new THREE.CircleGeometry(300, 48), lam('#070a10')); ceil.rotation.x = Math.PI / 2; ceil.position.y = 170; I.add(ceil);
+  for (const r of [120, 220]) { const lr = new THREE.Mesh(new THREE.TorusGeometry(r, 2, 6, 64), new THREE.MeshBasicMaterial({ color: 0xbff4ff })); lr.rotation.x = Math.PI / 2; lr.position.y = 168; I.add(lr); }
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; const p = new THREE.Mesh(new THREE.PlaneGeometry(40, 70), new THREE.MeshBasicMaterial({ color: i % 3 ? 0x0a1a26 : 0x103040, side: THREE.DoubleSide })); p.position.set(Math.cos(a) * 296, 40, Math.sin(a) * 296); p.lookAt(0, 40, 0); I.add(p); const strip = new THREE.Mesh(new THREE.BoxGeometry(2, 200, 2), new THREE.MeshBasicMaterial({ color: 0x3a8aa0 })); strip.position.set(Math.cos(a + 0.13) * 297, 50, Math.sin(a + 0.13) * 297); I.add(strip); }
+  // the hologram projector under the map, with its beam
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(34, 40, 16, 32), lam('#1e2530')); const pg2 = new THREE.Mesh(new THREE.TorusGeometry(34, 1.5, 6, 40), new THREE.MeshBasicMaterial({ color: 0x6af0ff })); pg2.rotation.x = Math.PI / 2; pg2.position.y = -46; I.add(pg2); ped.position.y = -54; I.add(ped);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(200, 30, 60, 48, 1, true), new THREE.MeshBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); beam.position.y = -16; I.add(beam);
+  // the landing pad, with its ring of lights
+  const pad2 = new THREE.Mesh(new THREE.CylinderGeometry(26, 28, 3, 32), lam('#2a303a')); pad2.position.set(-215, -60, 30); I.add(pad2);
+  const pr = new THREE.Mesh(new THREE.TorusGeometry(26, 1, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd27a })); pr.rotation.x = Math.PI / 2; pr.position.set(-215, -58, 30); I.add(pr);
+  return I;
+}
+const PADI = V(-215, -50, 30);
 function xSay(text) { typeCaption(text); speak(text, 0.55); SFX.ping(); }
 function xUI(mode) {
   XP.mode = mode;
   const on = (id, v) => { document.getElementById(id).hidden = !v; };
   on('x-fly', mode === 'orbit'); on('x-engage', mode === 'map' && !!XP.route); on('x-leave', mode === 'map');
   const hint = document.getElementById('x-hint');
-  hint.textContent = mode === 'orbit' ? 'Tap the relay (or the button) to fly inside · Drag to look around' : mode === 'map' ? (XP.route ? XP.courseText : 'Tap any glowing dot on the map to plot a course') : '';
+  hint.textContent = mode === 'orbit' ? 'Tap the relay station (or the button) to fly into its hangar · Drag to look around' : mode === 'map' ? (XP.route ? XP.courseText : 'Tap any glowing dot on the map to plot a course') : '';
 }
 function xGo(seed, fromSeed) {
   if (XP.world) XP.g.remove(XP.world);
   const info = nodeInfo(seed); XP.seed = seed; XP.info = info; if (fromSeed) XP.prevOf[seed] = fromSeed;
   XP.world = new THREE.Group(); XP.g.add(XP.world); XP.world.add(xWorld(info));
-  XP.relay = xRelay(); XP.relay.g.position.copy(RELAY_AT); XP.relay.lab.material.map.dispose(); const l2 = labelSprite('RELAY · ' + info.name, '#ffd27a'); l2.scale.set(70, 17, 1); l2.position.y = 64; XP.relay.g.remove(XP.relay.lab); XP.relay.g.add(l2); XP.world.add(XP.relay.g);
-  XP.relay.gate.lookAt(PARK_AT.clone().sub(RELAY_AT));
+  XP.relay = xRelay(info.name); XP.relay.g.position.copy(RELAY_AT); XP.relay.g.lookAt(PARK_AT); XP.world.add(XP.relay.g); XP.relay.g.updateMatrixWorld(true);
+  XP.mouth = XP.relay.g.localToWorld(V(0, 0, 52)); XP.mouthOut = XP.relay.g.localToWorld(V(0, 0, 130)); XP.mouthIn = XP.relay.g.localToWorld(V(0, 0, 20));
   // faint threads off to the neighbouring relays, far away
   const th = []; info.kids.concat(XP.prevOf[seed] ? [XP.prevOf[seed]] : []).forEach((k, i) => { const r = rng(k), d = V(r() - 0.5, (r() - 0.5) * 0.5, r() - 0.5).normalize().multiplyScalar(2600); th.push(RELAY_AT.x, RELAY_AT.y, RELAY_AT.z, d.x, d.y, d.z); const s = glowSprite('rgba(255,255,255,0.9)', 'rgba(106,240,255,0.3)', 60); s.position.copy(d); XP.world.add(s); });
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(th, 3));
@@ -2796,8 +2842,7 @@ function xGo(seed, fromSeed) {
 function xBuildMap() {
   if (XP.mapG) XP.g.remove(XP.mapG);
   const M = new THREE.Group(); M.position.set(0, 6000, 0); XP.g.add(M); XP.mapG = M; XP.mapNodes = []; XP.route = null;
-  const grid = new THREE.GridHelper(520, 26, 0x2a8aa0, 0x103a48); grid.position.y = -45; M.add(grid);
-  const wall = new THREE.Mesh(new THREE.TorusGeometry(260, 2, 8, 120), new THREE.MeshBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); wall.rotation.x = Math.PI / 2; wall.position.y = -45; M.add(wall);
+  const grid = new THREE.GridHelper(420, 21, 0x2a8aa0, 0x103a48); grid.position.y = -45; grid.material.transparent = true; grid.material.opacity = 0.5; M.add(grid);
   const node = (seed, pos, parent, ring, back) => {
     const info = nodeInfo(seed), col = new THREE.Color().setHSL(back ? 0.1 : (0.5 + info.ti / XTYPES.length * 0.5) % 1, 0.85, 0.62);
     const g = new THREE.Group(); g.position.copy(pos); M.add(g);
@@ -2843,13 +2888,14 @@ function startExplore(fromFilm) {
   setEngine(0, 1); canvas.style.filter = ''; canvas.style.transform = '';
   shown = 'explore'; show('none'); rocket.group.visible = false;
   XP.g = new THREE.Group(); scene.add(XP.g); XP.g.add(makeStars(5000, 9000, 31));
+  XP.inside = xInside(); XP.inside.visible = false; XP.g.add(XP.inside);
   XP.ship = makeRocket(); XP.ship.stage1.visible = false; XP.ship.group.scale.setScalar(0.9); XP.g.add(XP.ship.group);
   // the tunnel of streaking stars for the jumps
   { const n = 1800, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), R = rng(5); for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, r = 25 + R() * 90, z = R() * 4200, c = new THREE.Color().setHSL(0.5 + R() * 0.25, 0.8, 0.7); pos.set([Math.cos(a) * r, Math.sin(a) * r, z, Math.cos(a) * r, Math.sin(a) * r, z + 60 + R() * 80], i * 6); col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6); } const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); XP.tunnel = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); XP.tunnel.position.set(0, -6000, 0); XP.g.add(XP.tunnel); }
-  XP.jumps = 0; XP.ly = 0; XP.anim = null; XP.yaw = 0.95; XP.pitch = 0.3; XP.dist = 470; XP.prevOf = {}; XP.taught = XP.taught || {}; XP.route = null;
+  XP.jumps = 0; XP.ly = 0; XP.anim = null; XP.yaw = 1.15; XP.pitch = 0.28; XP.dist = 560; XP.prevOf = {}; XP.taught = XP.taught || {}; XP.route = null;
   state = 'explore'; xGo(1, 0); xUI('orbit');
   SFX.ping();
-  if (!XP.taught.relay) { XP.taught.relay = true; setTimeout(() => xSay(`${XP.fromFilm ? 'THE NETWORK IS OPEN, ' + pilot.toUpperCase() + '. ' : ''}EVERY STAR WE REACHED HAS A RELAY, LIKE THIS ONE. FLY INSIDE, AND I WILL SHOW YOU THE MAP.`), 1200); }
+  if (!XP.taught.relay) { XP.taught.relay = true; setTimeout(() => xSay(`${XP.fromFilm ? 'THE NETWORK IS OPEN, ' + pilot.toUpperCase() + '. ' : ''}EVERY STAR WE REACHED HAS A RELAY STATION, LIKE THIS ONE. FLY INTO THE HANGAR, AND I WILL SHOW YOU THE MAP.`), 1200); }
 }
 function stopExplore() {
   if (XP.g) scene.remove(XP.g); XP.g = null; XP.world = null; XP.mapG = null; XP.anim = null;
@@ -2861,7 +2907,7 @@ function stopExplore() {
 }
 function xFlyIn() {
   if (XP.mode !== 'orbit' || XP.anim) return;
-  xUI('enter'); XP.anim = { kind: 'in', t: 0 }; SFX.whoosh(); caption('Flying into the relay...', 2.5);
+  xUI('enter'); XP.anim = { kind: 'in', t: 0 }; SFX.whoosh(); caption('Requesting docking... cleared! Flying into the hangar.', 3);
 }
 function xEngage() {
   if (!XP.route || XP.anim) return;
@@ -2871,7 +2917,8 @@ function xLeave() { if (XP.anim) return; xUI('exit'); XP.anim = { kind: 'out', t
 function exploreTick(dt) {
   const now = performance.now();
   const ship = XP.ship.group;
-  if (XP.relay) { XP.relay.rings.forEach((r, i) => r.rotateOnAxis(r.userData.axis, dt * (0.4 + i * 0.25) * (i % 2 ? -1 : 1))); XP.relay.core.rotation.y += dt * 0.8; XP.relay.halo.scale.setScalar(110 * (1 + Math.sin(now / 400) * 0.08)); }
+  if (XP.relay) { const Rl = XP.relay; Rl.rings.forEach((r, i) => r.rotateOnAxis(r.userData.axis, dt * (0.4 + i * 0.25) * (i % 2 ? -1 : 1))); Rl.core.rotation.y += dt * 0.8; Rl.halo.scale.setScalar(120 * (1 + Math.sin(now / 400) * 0.08)); Rl.spin.rotation.z += dt * 0.08; Rl.tip.material.opacity = Math.sin(now / 250) > 0.3 ? 1 : 0.1; const seq = Math.floor(now / 120) % 12; Rl.lights.forEach(l => { l.material.opacity = 8 - l.userData.i === seq ? 1 : 0.25; }); Rl.field.material.opacity = 0.14 + Math.sin(now / 300) * 0.05; }
+  if (XP.inside) { XP.inside.visible = XP.mode === 'map' || !!(XP.anim && XP.anim.inside); hemi.intensity = XP.inside.visible ? 0.25 : 0.7; sunLight.intensity = XP.inside.visible ? 0.2 : 0.9; }
   if (XP.world) XP.world.traverse(o => { if (o.userData && o.userData.spinners) o.userData.spinners.forEach(s => { s.rotation.y += dt * (s.userData.speed || 0.05); }); });
   flicker(XP.ship.flame2, XP.anim ? 0.8 : 0.25, now / 1000);
   const A = XP.anim, toRelay = RELAY_AT.clone().sub(PARK_AT).normalize();
@@ -2879,38 +2926,66 @@ function exploreTick(dt) {
   if (XP.mode === 'orbit' && !A) {
     ship.position.copy(PARK_AT).add(V(0, Math.sin(now / 900) * 2, 0)); aimShip(toRelay);
     XP.yaw += dt * 0.03;
-    const cp = Math.cos(XP.pitch), c = V(70, 20, 90);
+    const cp = Math.cos(XP.pitch), c = V(90, 25, 80);
     camera.position.set(c.x + Math.cos(XP.yaw) * cp * XP.dist, c.y + Math.sin(XP.pitch) * XP.dist, c.z + Math.sin(XP.yaw) * cp * XP.dist); camera.lookAt(c);
     return;
   }
   if (!A && XP.mode === 'map') {
     const M = XP.mapG.position;
-    camera.position.set(M.x + Math.sin(now / 6000) * 30 + XP.mapYaw * 200, M.y + 170, M.z + 240); camera.lookAt(M.x, M.y - 10, M.z);
+    camera.position.set(M.x + Math.sin(now / 6000) * 30 + XP.mapYaw * 200, M.y + 150, M.z + 250); camera.lookAt(M.x, M.y - 20, M.z);
+    ship.position.copy(PADI).add(M); aimShip(V(0, 1, 0));
     XP.mapNodes.forEach(n => { n.dot.scale.setScalar(XP.route && XP.route.includes(n.seed) ? 1.6 + Math.sin(now / 150) * 0.2 : 1); });
     if (XP.routeMesh) XP.routeMesh.material.opacity = 0.7 + Math.sin(now / 200) * 0.25;
     return;
   }
   if (!A) return;
   A.t += dt;
+  const IN = XP.inside.position, ease = (k) => k * k * (3 - 2 * k);
+  // inside the station, from the far end of the docking tunnel to the landing pad
+  const insidePath = (k) => { const a = V(0, -20, 900), b = V(0, -20, 300), c = V(-60, 10, 230), d = PADI; return k < 0.6 ? a.lerp(b, k / 0.6) : (() => { const u = (k - 0.6) / 0.4; return b.clone().multiplyScalar((1 - u) ** 3).add(c.clone().multiplyScalar(3 * u * (1 - u) * (1 - u))).add(c.clone().multiplyScalar(3 * u * u * (1 - u))).add(d.clone().multiplyScalar(u ** 3)); })(); };
+  const mapCam = () => { const M = IN; camera.position.set(M.x + Math.sin(now / 6000) * 30 + (XP.mapYaw || 0) * 200, M.y + 150, M.z + 250); camera.lookAt(M.x, M.y - 20, M.z); };
   if (A.kind === 'in') {
-    // the ship flies through the gold gate into the heart of the relay
-    const k = Math.min(1, A.t / 2.6), e = k * k * (3 - 2 * k);
-    ship.position.copy(PARK_AT).lerp(RELAY_AT, e); aimShip(toRelay);
-    camera.position.copy(ship.position).addScaledVector(toRelay, -45).add(V(0, 12, 0)); camera.lookAt(RELAY_AT);
-    if (k >= 1) {
-      flash('#fff', 700); XP.anim = null; XP.mapYaw = 0; xBuildMap(); xUI('map'); SFX.scan();
-      if (!XP.taught.map) { XP.taught.map = true; xSay('THIS IS THE STAR MAP. EVERY DOT IS A RELAY, AND THE THREADS ARE THE PATHS BETWEEN THEM. TAP ANY DOT, NEAR OR FAR, AND I WILL PLOT A COURSE.'); }
+    const T1 = 2.6, T2 = 6.4;
+    if (A.t < T1) {
+      // outside: along the blinking approach lights and in through the hangar's force field
+      const k = ease(A.t / T1), path = PARK_AT.clone().lerp(XP.mouthOut, Math.min(1, k * 1.6));
+      if (k > 0.62) path.copy(XP.mouthOut).lerp(XP.mouthIn, (k - 0.62) / 0.38);
+      ship.position.copy(path); aimShip(XP.mouthIn.clone().sub(path).add(V(0, 0.001, 0)));
+      const back = XP.mouthIn.clone().sub(XP.mouthOut).normalize();
+      camera.position.copy(ship.position).addScaledVector(back, -55).add(V(0, 14, 0)); camera.lookAt(XP.mouth);
+      A.inside = false;
+    } else if (A.t < T2) {
+      // inside: down the tunnel, out into the control room, and down onto the pad
+      if (!A.inside) { A.inside = true; flash('#fff', 350); SFX.hum(); }
+      const k = ease((A.t - T1) / (T2 - T1)), p = insidePath(k), p2 = insidePath(Math.min(1, k + 0.02));
+      ship.position.copy(p).add(IN); aimShip(k > 0.96 ? V(0, 0, -1) : p2.clone().sub(p).add(V(0, 0.0001, 0)));
+      if (k < 0.62) { camera.position.copy(ship.position).add(V(0, 12, 50)); camera.lookAt(ship.position.clone().add(V(0, -2, -60))); }
+      else { const u = ease((k - 0.62) / 0.38); camera.position.copy(ship.position).add(V(0, 12, 50)).lerp(V(IN.x, IN.y + 150, IN.z + 250), u); camera.lookAt(ship.position.clone().lerp(V(IN.x, IN.y - 20, IN.z), u)); }
+    } else {
+      ship.position.copy(PADI).add(IN); aimShip(V(0, 1, 0));
+      XP.anim = null; XP.mapYaw = 0; xBuildMap(); xUI('map'); SFX.scan();
+      if (!XP.taught.map) { XP.taught.map = true; xSay('THIS IS THE CONTROL ROOM, AND THAT IS THE STAR MAP. EVERY DOT IS A RELAY STATION, AND THE THREADS ARE THE PATHS BETWEEN THEM. TAP ANY DOT, NEAR OR FAR, AND I WILL PLOT A COURSE.'); }
       else caption('Tap a dot to plot a course.', 3);
     }
     return;
   }
   if (A.kind === 'out') {
-    // leave the map: fly back out of the gate to where you were parked
-    if (A.t < 0.05 && XP.mapG) { XP.g.remove(XP.mapG); XP.mapG = null; flash('#fff', 500); }
-    const k = Math.min(1, A.t / 2.2), e = k * k * (3 - 2 * k);
-    ship.position.copy(RELAY_AT).lerp(PARK_AT, e); aimShip(toRelay.clone().multiplyScalar(-1));
-    camera.position.copy(PARK_AT).add(V(40, 25, 70)); camera.lookAt(ship.position);
-    if (k >= 1) { XP.anim = null; xUI('orbit'); }
+    // lift off the pad, back up the tunnel, and out through the hangar
+    const T1 = 3.2, T2 = 5.4;
+    if (A.t < 0.05 && XP.mapG) { XP.g.remove(XP.mapG); XP.mapG = null; }
+    if (A.t < T1) {
+      A.inside = true;
+      const k = ease(A.t / T1), p = insidePath(1 - k), p2 = insidePath(Math.max(0, 1 - k - 0.02));
+      ship.position.copy(p).add(IN); aimShip(k < 0.04 ? V(0, 1, 0) : p2.clone().sub(p).add(V(0, 0.0001, 0)));
+      camera.position.copy(ship.position).add(V(0, 14, -55)); camera.lookAt(ship.position.clone().add(V(0, -2, 60)));
+    } else {
+      if (A.inside) { A.inside = false; flash('#fff', 350); }
+      const k = ease(Math.min(1, (A.t - T1) / (T2 - T1)));
+      const p = k < 0.4 ? XP.mouthIn.clone().lerp(XP.mouthOut, k / 0.4) : XP.mouthOut.clone().lerp(PARK_AT, (k - 0.4) / 0.6);
+      ship.position.copy(p); aimShip(k < 0.4 ? XP.mouthOut.clone().sub(XP.mouthIn) : PARK_AT.clone().sub(XP.mouthOut));
+      camera.position.copy(XP.mouthOut).add(XP.mouthOut.clone().sub(RELAY_AT).normalize().multiplyScalar(60)).add(V(30, 30, 0)); camera.lookAt(ship.position);
+      if (k >= 1) { XP.anim = null; xUI('orbit'); }
+    }
     return;
   }
   if (A.kind === 'jump') {
@@ -2931,7 +3006,7 @@ function exploreTick(dt) {
     A.hops.forEach(s => { XP.ly += 3 + Math.floor(rng(s)() * 400); }); XP.jumps += A.hops.length;
     XP.route = null; XP.routeMesh = null;
     xGo(A.hops[A.hops.length - 1], XP.prevOf[A.hops[A.hops.length - 1]]); SFX.ping();
-    XP.anim = { kind: 'out', t: 0.06 };
+    XP.anim = { kind: 'out', t: 3.2 };
     xUI('exit');
   }
 }
