@@ -1300,6 +1300,7 @@ function buildEnding(id) {
       const ep = [], ed = []; for (const e of edges) { const [i, j] = e.split(',').map(Number); ep.push(nodes[i].x, nodes[i].y, nodes[i].z, nodes[j].x, nodes[j].y, nodes[j].z); ed.push(Math.max(nodes[i].length(), nodes[j].length())); }
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ep.length), 3)); E.eDist = ed;
       E.wLines = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); E.wLines.frustumCulled = false; WB.add(E.wLines);
+      E.wNodes = nodes.filter((_, i) => i % 3 === 0).map(p => { const b = new THREE.Group(); b.position.copy(p); const core = glowSprite('rgba(255,255,255,1)', 'rgba(106,240,255,0.5)', 1); b.add(core); const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.08, 6, 32), new THREE.MeshBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })); b.add(ring); b.visible = false; WB.add(b); return { b, core, ring, d: p.length() }; });
       E.here = labelSprite('OUR GALAXY', '#6af0ff'); E.here.position.set(0, 0, 0); WB.add(E.here); }
     E.lines = [
       [0.5, 'Past the black hole, something tiny drifts by the window...'],
@@ -1964,6 +1965,7 @@ function updateEnding(E, lt, dt) {
       const lc = E.wLines.geometry.attributes.color, la = lc.array; E.eDist.forEach((d, s) => { const on = d < reach ? 0.5 : 0.06; for (let v = 0; v < 6; v++) la[s * 6 + v] = on * (v % 3 === 0 ? 0.6 : 1); }); lc.needsUpdate = true;
       const back = Math.pow(seg(lt, 36.5, 50), 1.6), d = lerp(60, 2600, back), a = 0.6 + (lt - 36.5) * 0.05;
       camera.position.set(Math.cos(a) * d, d * 0.35, Math.sin(a) * d); camera.lookAt(0, 0, 0);
+      E.wNodes.forEach((n, i) => { n.b.visible = n.d < reach; if (!n.b.visible) return; const cd = camera.position.distanceTo(n.b.position), sz = cd * 0.02 * (1 + Math.sin(lt * 4 + i) * 0.15); n.core.scale.setScalar(sz * 2.2); n.ring.scale.setScalar(sz); n.ring.lookAt(camera.position); });
       E.here.scale.set(d * 0.16, d * 0.04, 1); E.here.position.y = d * 0.035; E.here.material.opacity = 1 - seg(lt, 44, 47);
       hudEl.textContent = `GALAXIES       ${(Math.round(Math.min(1, reach / 7000) ** 2 * 2000)).toLocaleString('en-GB')},000,000,000 linked\nTIME           +${Math.round(seg(lt, 38, 51) * 90)} BILLION YEARS`;
     }
@@ -2620,7 +2622,8 @@ function finish() {
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${ending.id === 'singularity' ? 'Explore the network: hop from node to node, forever! ' : ''}${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('explore-end').hidden = ending.id !== 'singularity';
-  document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
+  document.getElementById('end').hidden = false;
+  if (ending.id === 'singularity') { startExplore(true); return; } document.getElementById('ctrls').hidden = true;
   setEngine(0, 1); stopPad(3);
 }
 // Where each ending starts to go its own way, so a replay can jump straight there
@@ -2773,7 +2776,8 @@ function xGo(seed, fromSeed) {
   caption(`${info.name}: ${info.fact}`, 7);
   const pr = rng(seed)(); const root = 45 + Math.floor(pr * 12); padChord(pr < 0.5 ? [root - 12, root - 5, root, root + 3, root + 7] : [root - 12, root - 5, root, root + 4, root + 7], 0.14, 2);
 }
-function startExplore() {
+function startExplore(fromFilm) {
+  XP.fromFilm = fromFilm === true;
   ensureAudio();
   if (window.speechSynthesis) speechSynthesis.cancel();
   for (const id of ['start', 'pick', 'end']) document.getElementById(id).hidden = true;
@@ -2785,12 +2789,15 @@ function startExplore() {
   XP.jumps = 0; XP.ly = 0; XP.warp = null; XP.yaw = 0.7; XP.pitch = 0.32; XP.dist = 430;
   state = 'explore'; xGo(1, 0);
   SFX.ping();
+  if (XP.fromFilm) typeCaption(`THE NETWORK IS OPEN, ${pilot.toUpperCase()}. TAP A NODE TO JUMP.`);
 }
 function stopExplore() {
   if (XP.g) scene.remove(XP.g); XP.g = null; XP.world = null; XP.beacons = [];
   document.getElementById('xui').hidden = true; hudEl.textContent = ''; caption('', 0.1); stopPad(1);
   camera.fov = 55; camera.updateProjectionMatrix(); rocket.group.visible = true;
-  state = 'start'; shown = ''; document.getElementById('start').hidden = false;
+  shown = '';
+  if (XP.fromFilm) { state = 'end'; document.getElementById('end').hidden = false; scenery('pad'); return; }
+  state = 'start'; document.getElementById('start').hidden = false;
 }
 function exploreTick(dt) {
   XP.beacons.forEach((b, i) => { const u = b.userData; u.rings[0].rotation.set(Math.PI / 2, 0, performance.now() / 900 + i); u.rings[1].rotation.set(performance.now() / 1400 + i, performance.now() / 1100, 0); u.core.rotation.y += dt * 1.5; u.halo.scale.setScalar(60 * (1 + Math.sin(performance.now() / 300 + i) * 0.15)); });
