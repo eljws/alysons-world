@@ -66,6 +66,10 @@
   @media (max-width: 520px) { #pick-list { grid-template-columns: 1fr; } }
   .tick { display: flex; align-items: center; gap: 10px; font: 600 15px var(--body); color: var(--edge); text-transform: none; letter-spacing: 0; cursor: pointer; }
   .tick input { width: 22px; height: 22px; accent-color: #ffd84a; cursor: pointer; }
+  #xui { position: fixed; z-index: 4; right: max(14px, env(safe-area-inset-right, 0px)); top: calc(7vh + 10px); max-width: 46vw; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+  #xui[hidden] { display: none; }
+  #xui p { margin: 0; font: 600 14px var(--body); color: #9ff0ff; text-shadow: 1px 1px 0 #000; }
+  #xui button { pointer-events: auto; padding: 0 18px; }
   #found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
   #found li.got { color: #9ff0c8; }
   #found button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 6px 10px; width: 100%; text-align: left; cursor: pointer; }
@@ -102,12 +106,18 @@
   </form>
 </div>
 
+<div id="xui" hidden>
+  <p>Tap a glowing node to jump there · Drag to look around</p>
+  <button type="button" class="again2" id="explore-exit">🏠 EXIT</button>
+</div>
+
 <div class="screen" id="pick" hidden>
   <div class="card">
     <h1>Pick an ending</h1>
     <p>Choose how the film ends. 🍿 Untick the box to skip straight to the part after the black hole.</p>
     <label class="tick"><input type="checkbox" id="pick-whole" checked> Watch the whole film (launch and all)</label>
     <ul id="pick-list"></ul>
+    <button type="button" class="again2" id="explore-pick">🛰️ EXPLORE THE AI NETWORK (ENDLESS)</button>
     <button type="button" class="again2" id="pick-back">← BACK</button>
   </div>
 </div>
@@ -119,6 +129,7 @@
     <label id="found-label">Endings found: tap one to watch it again</label>
     <ul id="found"></ul>
     <button type="button" class="again2" id="replay">↻ WATCH THIS ENDING AGAIN</button>
+    <button type="button" class="again2" id="explore-end" hidden>🛰️ EXPLORE THE NETWORK</button>
     <button type="button" class="go" id="again">FLY AGAIN 🚀</button>
   </div>
 </div>
@@ -2603,8 +2614,9 @@ function finish() {
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
   document.getElementById('end-title').textContent = ending.id === 'home' ? 'WELCOME HOME! 👵' : ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'HELLO, UNIVERSE 👋' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
-  document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
+  document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${ending.id === 'singularity' ? 'Explore the network: hop from node to node, forever! ' : ''}${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
+  document.getElementById('explore-end').hidden = ending.id !== 'singularity';
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
   setEngine(0, 1); stopPad(3);
 }
@@ -2655,6 +2667,9 @@ document.getElementById('pick-btn').addEventListener('click', () => {
   }
   document.getElementById('start').hidden = true; document.getElementById('pick').hidden = false;
 });
+document.getElementById('explore-pick').addEventListener('click', startExplore);
+document.getElementById('explore-end').addEventListener('click', startExplore);
+document.getElementById('explore-exit').addEventListener('click', stopExplore);
 document.getElementById('pick-back').addEventListener('click', () => { document.getElementById('pick').hidden = true; document.getElementById('start').hidden = false; });
 document.getElementById('replay').addEventListener('click', () => replay(ending.id));
 document.getElementById('skip').addEventListener('click', () => {
@@ -2684,9 +2699,132 @@ function idle(now) {
   skyDome.position.copy(camera.position);
   towerLight.material.opacity = (Math.sin(now / 300) > 0) ? 1 : 0.2;
 }
+// ---------- Endless exploration: hop between the AI's relay nodes, forever ----------
+const XP = { g: null, world: null, beacons: [], jumps: 0, ly: 0, yaw: 0.7, pitch: 0.32, dist: 430, warp: null, down: null, seed: 1, prev: null, spin: 0 };
+const xhash = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 2654435761) ^ Math.imul(b + 0x7f4a7c15, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) || 1; };
+const XSYL = ['ka', 'lo', 'mi', 'zu', 'ra', 'ven', 'tor', 'sil', 'qua', 'nex', 'or', 'pha', 'ly', 'dra', 'cel', 'umi', 'zan', 'eth', 'bo', 'ris', 'tem', 'ixa'];
+const XTYPES = ['Spiral galaxy', 'Star nursery', 'Star cluster', 'Black hole', 'Planet system', 'Machine world', 'Ringed giant', 'Twin suns'];
+function nodeInfo(seed) {
+  const r = rng(seed), cap = (w) => w[0].toUpperCase() + w.slice(1);
+  const name = cap(XSYL[Math.floor(r() * XSYL.length)] + XSYL[Math.floor(r() * XSYL.length)] + (r() < 0.5 ? XSYL[Math.floor(r() * XSYL.length)] : '')) + '-' + (1 + Math.floor(r() * 999));
+  const ti = seed === 1 ? 0 : Math.floor(r() * XTYPES.length), hue = r(), n = 2 + Math.floor(r() * 9);
+  const facts = [
+    `A spiral galaxy with ${n * 40} billion stars. Light takes ${n * 20},000 years to cross it.`,
+    `A glowing cloud of gas where baby stars are born. It is ${n * 12} light-years wide.`,
+    `${n * 50},000 stars packed together like a giant glittering ball.`,
+    `A black hole ${n} million times heavier than the Sun. Don't get too close!`,
+    `A star with ${n % 6 + 3} planets. The biggest one has ${n * 7} moons.`,
+    `A planet the machines turned into one giant computer. It thinks ${n} trillion thoughts every second.`,
+    `A giant planet with rings ${n * 3} times wider than the Earth.`,
+    `Two suns dancing round each other, once every ${n * 3} days.`,
+  ];
+  const kids = []; const k = 4 + Math.floor(r() * 2); for (let i = 0; i < k; i++) kids.push(xhash(seed, i + 1));
+  return { seed, name: seed === 1 ? 'Our Galaxy' : name, type: XTYPES[ti], ti, hue, fact: seed === 1 ? 'Home. The galaxy where it all began, with four hundred billion stars.' : facts[ti], kids, r };
+}
+function xBeacon(info, back) {
+  const b = new THREE.Group(), col = new THREE.Color().setHSL(back ? 0.1 : 0.5 + info.hue * 0.15, 0.9, 0.62);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(6, 0), new THREE.MeshBasicMaterial({ color: 0xffffff })); b.add(core);
+  const rings = [0, 1].map(i => { const r = new THREE.Mesh(new THREE.TorusGeometry(11 + i * 5, 0.5, 6, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); b.add(r); return r; });
+  const halo = glowSprite('rgba(255,255,255,0.9)', `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.4)`, 60); b.add(halo);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 260, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); b.add(beam);
+  const lab = labelSprite((back ? '← ' : '') + info.name, back ? '#ffd27a' : '#9ff0ff'); lab.scale.set(64, 16, 1); lab.position.y = 28; b.add(lab);
+  const hit = new THREE.Mesh(new THREE.SphereGeometry(30, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); b.add(hit);
+  b.userData = { info, core, rings, halo, hit, back };
+  return b;
+}
+function xWorld(info) {
+  const W = new THREE.Group(), r = info.r, hc = (h, s, l) => new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l), H = info.hue;
+  W.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const sunAt = (x, y, z, size, col) => { const s = glowSprite('rgba(255,255,255,1)', `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.45)`, size); s.position.set(x, y, z); W.add(s); const l = new THREE.PointLight(col, 1.3, 0); l.position.set(x, y, z); W.add(l); };
+  const ptsCloud = (n, fn, size) => { const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const [p, c] = fn(i); pos.set(p, i * 3); col.set([c.r, c.g, c.b], i * 3); } const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g2.setAttribute('color', new THREE.BufferAttribute(col, 3)); const m = new THREE.Points(g2, new THREE.PointsMaterial({ size: size || 2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); W.add(m); return m; };
+  const planet = (rad, col, x, z, ring) => { const p = new THREE.Mesh(new THREE.SphereGeometry(rad, 28, 20), new THREE.MeshLambertMaterial({ color: col })); p.position.set(x, 0, z); W.add(p); if (ring) { const rg = new THREE.Mesh(new THREE.RingGeometry(rad * 1.4, rad * 2.3, 64), new THREE.MeshBasicMaterial({ color: hc(H + 0.1, 0.5, 0.75), side: THREE.DoubleSide, transparent: true, opacity: 0.6 })); rg.rotation.x = 1.2; p.add(rg); } return p; };
+  W.userData.spinners = [];
+  switch (info.ti) {
+    case 0: { const arms = 2 + Math.floor(r() * 3); W.userData.spinners.push(ptsCloud(9000, () => { const arm = Math.floor(r() * arms), d = Math.pow(r(), 0.7) * 150, a = arm * Math.PI * 2 / arms + d * 0.03 + (r() - 0.5) * 0.5; return [[Math.cos(a) * d, (r() - 0.5) * 8 * (1 - d / 170), Math.sin(a) * d], hc(H + (d < 40 ? 0.08 : 0) + r() * 0.1, 0.7, 0.55 + r() * 0.35)]; }, 2)); sunAt(0, 0, 0, 90, hc(0.1, 0.8, 0.7)); break; }
+    case 1: { for (let i = 0; i < 26; i++) { const c = hc(H + r() * 0.25, 0.8, 0.5); const s = glowSprite(`rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},0.35)`, 'rgba(0,0,0,0)', 60 + r() * 140); s.position.set((r() - 0.5) * 220, (r() - 0.5) * 120, (r() - 0.5) * 220); W.add(s); } ptsCloud(1500, () => [[(r() - 0.5) * 240, (r() - 0.5) * 140, (r() - 0.5) * 240], hc(0.6, 0.3, 0.9)], 2); for (let i = 0; i < 5; i++) sunAt((r() - 0.5) * 120, (r() - 0.5) * 60, (r() - 0.5) * 120, 18, hc(0.58, 0.6, 0.85)); break; }
+    case 2: { W.userData.spinners.push(ptsCloud(7000, () => { const u = r() * 2 - 1, a = r() * Math.PI * 2, d = Math.pow(r(), 2.2) * 120, rr = Math.sqrt(1 - u * u); return [[Math.cos(a) * rr * d, u * d, Math.sin(a) * rr * d], hc(H + r() * 0.15, 0.6, 0.6 + r() * 0.35)]; }, 2.2)); sunAt(0, 0, 0, 120, hc(H, 0.6, 0.75)); break; }
+    case 3: { const bhm = new THREE.Mesh(new THREE.SphereGeometry(22, 32, 24), new THREE.MeshBasicMaterial({ color: 0x000000 })); W.add(bhm); const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d'); const gr = x.createRadialGradient(128, 128, 40, 128, 128, 128); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.25, 'rgba(255,240,200,1)'); gr.addColorStop(0.5, `hsla(${Math.round(H * 60 + 10)},100%,60%,0.85)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 256, 256); const disk = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); disk.rotation.x = -1.35; W.add(disk); W.userData.spinners.push(disk); const glow = glowSprite('rgba(255,220,180,0.0)', 'rgba(255,150,80,0.25)', 200); W.add(glow); break; }
+    case 4: { sunAt(0, 0, 0, 110, hc(0.1, 0.9, 0.7)); const sun = new THREE.Mesh(new THREE.SphereGeometry(16, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff0c0 })); W.add(sun); const n = 3 + Math.floor(r() * 4); for (let i = 0; i < n; i++) { const piv = new THREE.Group(); W.add(piv); piv.rotation.y = r() * 6; piv.userData.speed = 0.3 / (i + 1); W.userData.spinners.push(piv); const p = planet(3 + r() * 7, hc(H + r(), 0.5, 0.5), 0, 40 + i * 28, r() < 0.3); W.remove(p); piv.add(p); } break; }
+    case 5: { sunAt(-260, 80, -200, 120, hc(0.1, 0.8, 0.75)); const p = planet(55, hc(0.62, 0.3, 0.25), 0, 0); p.material.emissive = new THREE.Color(0x0a2030); const net = new THREE.Mesh(new THREE.IcosahedronGeometry(57, 3), new THREE.MeshBasicMaterial({ color: 0x6af0ff, wireframe: true, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); W.add(net); W.userData.spinners.push(net); for (let i = 0; i < 40; i++) { const piv = new THREE.Group(); piv.rotation.set(r() * 6, r() * 6, 0); W.add(piv); const pr = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial({ color: 0xbfefff })); pr.position.x = 70 + r() * 30; piv.add(pr); piv.userData.speed = 0.2 + r() * 0.4; W.userData.spinners.push(piv); } break; }
+    case 6: { sunAt(-300, 60, -150, 130, hc(0.12, 0.8, 0.75)); const p = planet(50, hc(H, 0.5, 0.55), 0, 0, true); p.rotation.z = 0.3; for (let i = 0; i < 3; i++) planet(5 + r() * 4, hc(H + 0.3, 0.3, 0.6), 90 + i * 25, (r() - 0.5) * 60); break; }
+    default: { const a = new THREE.Group(); W.add(a); W.userData.spinners.push(a); a.userData.speed = 0.5; for (const [x, c] of [[-40, hc(H, 0.9, 0.65)], [40, hc(H + 0.5, 0.9, 0.65)]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(14, 24, 16), new THREE.MeshBasicMaterial({ color: c })); s.position.x = x; a.add(s); const gl = glowSprite('rgba(255,255,255,1)', `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},0.5)`, 110); gl.position.x = x; a.add(gl); } }
+  }
+  return W;
+}
+function xGo(seed, fromSeed) {
+  if (XP.world) XP.g.remove(XP.world);
+  XP.beacons.forEach(b => XP.g.remove(b)); XP.beacons = [];
+  const info = nodeInfo(seed); XP.seed = seed; XP.info = info;
+  XP.world = new THREE.Group(); XP.g.add(XP.world); XP.world.add(xWorld(info));
+  const list = info.kids.map(k => [k, false]); if (fromSeed) list.unshift([fromSeed, true]);
+  const threads = [];
+  list.forEach(([s, back], i) => {
+    const b = xBeacon(nodeInfo(s), back), a = i / list.length * Math.PI * 2 + 0.4, el = Math.sin(i * 2.3 + seed % 7) * 0.45;
+    b.position.set(Math.cos(a) * Math.cos(el) * 250, Math.sin(el) * 150, Math.sin(a) * Math.cos(el) * 250);
+    XP.g.add(b); XP.beacons.push(b); threads.push(0, 0, 0, b.position.x, b.position.y, b.position.z);
+  });
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(threads, 3));
+  XP.world.add(new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })));
+  hudEl.textContent = `NODE           ${info.name.toUpperCase()}\nTYPE           ${info.type.toUpperCase()}\nJUMPS          ${XP.jumps}\nFROM HOME      ${XP.ly ? XP.ly.toLocaleString('en-GB') + ' MILLION LIGHT-YEARS' : 'RIGHT HERE'}`;
+  caption(`${info.name}: ${info.fact}`, 7);
+  const pr = rng(seed)(); const root = 45 + Math.floor(pr * 12); padChord(pr < 0.5 ? [root - 12, root - 5, root, root + 3, root + 7] : [root - 12, root - 5, root, root + 4, root + 7], 0.14, 2);
+}
+function startExplore() {
+  ensureAudio();
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  for (const id of ['start', 'pick', 'end']) document.getElementById(id).hidden = true;
+  document.getElementById('ctrls').hidden = true; document.getElementById('xui').hidden = false;
+  if (endScene) endScene.g.visible = false;
+  setEngine(0, 1); canvas.style.filter = ''; canvas.style.transform = '';
+  shown = 'explore'; show('none'); rocket.group.visible = false;
+  XP.g = new THREE.Group(); scene.add(XP.g); XP.g.add(makeStars(5000, 9000, 31));
+  XP.jumps = 0; XP.ly = 0; XP.warp = null; XP.yaw = 0.7; XP.pitch = 0.32; XP.dist = 430;
+  state = 'explore'; xGo(1, 0);
+  SFX.ping();
+}
+function stopExplore() {
+  if (XP.g) scene.remove(XP.g); XP.g = null; XP.world = null; XP.beacons = [];
+  document.getElementById('xui').hidden = true; hudEl.textContent = ''; caption('', 0.1); stopPad(1);
+  camera.fov = 55; camera.updateProjectionMatrix(); rocket.group.visible = true;
+  state = 'start'; shown = ''; document.getElementById('start').hidden = false;
+}
+function exploreTick(dt) {
+  XP.beacons.forEach((b, i) => { const u = b.userData; u.rings[0].rotation.set(Math.PI / 2, 0, performance.now() / 900 + i); u.rings[1].rotation.set(performance.now() / 1400 + i, performance.now() / 1100, 0); u.core.rotation.y += dt * 1.5; u.halo.scale.setScalar(60 * (1 + Math.sin(performance.now() / 300 + i) * 0.15)); });
+  if (XP.world) XP.world.traverse(o => { if (o.userData && o.userData.spinners) o.userData.spinners.forEach(s => { s.rotation.y += dt * (s.userData.speed || 0.05); }); });
+  if (XP.warp) {
+    // fly at the beacon, stretch the view, then arrive somewhere new
+    const W = XP.warp; W.t += dt; const k = Math.min(1, W.t / 1.6);
+    camera.position.copy(W.from).lerp(W.to, k * k);
+    camera.fov = 55 + 70 * k * k; camera.updateProjectionMatrix(); camera.lookAt(W.to.clone().add(W.to.clone().sub(W.from).normalize().multiplyScalar(100)));
+    if (k >= 1) { XP.warp = null; camera.fov = 55; camera.updateProjectionMatrix(); flash('#fff', 600); XP.jumps++; XP.ly += 3 + Math.floor(rng(W.seed)() * 400); xGo(W.seed, W.back ? (XP.prevOf[W.seed] || 0) : W.fromSeed); if (!W.back) XP.prevOf[W.seed] = W.fromSeed; SFX.ping(); }
+    return;
+  }
+  XP.yaw += dt * 0.04;
+  const cp = Math.cos(XP.pitch);
+  camera.position.set(Math.cos(XP.yaw) * cp * XP.dist, Math.sin(XP.pitch) * XP.dist, Math.sin(XP.yaw) * cp * XP.dist); camera.lookAt(0, 0, 0);
+}
+XP.prevOf = {};
+function xJump(b) {
+  if (XP.warp) return;
+  const u = b.userData;
+  XP.warp = { t: 0, from: camera.position.clone(), to: b.position.clone(), seed: u.info.seed, fromSeed: XP.seed, back: u.back };
+  caption(`Jumping to ${u.info.name}...`, 2); SFX.whoosh();
+}
+{
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const pick = (e) => { const rc = canvas.getBoundingClientRect(); ndc.set((e.clientX - rc.left) / rc.width * 2 - 1, -(e.clientY - rc.top) / rc.height * 2 + 1); ray.setFromCamera(ndc, camera); const hits = ray.intersectObjects(XP.beacons.map(b => b.userData.hit)); return hits.length ? XP.beacons.find(b => b.userData.hit === hits[0].object) : null; };
+  canvas.addEventListener('pointerdown', (e) => { if (state !== 'explore') return; XP.down = { x: e.clientX, y: e.clientY, yaw: XP.yaw, pitch: XP.pitch, moved: false }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (state !== 'explore') return;
+    if (XP.down) { const dx = e.clientX - XP.down.x, dy = e.clientY - XP.down.y; if (Math.abs(dx) + Math.abs(dy) > 6) XP.down.moved = true; XP.yaw = XP.down.yaw + dx * 0.006; XP.pitch = Math.max(-1.2, Math.min(1.2, XP.down.pitch + dy * 0.004)); }
+    else canvas.style.cursor = pick(e) ? 'pointer' : 'grab';
+  });
+  canvas.addEventListener('pointerup', (e) => { if (state !== 'explore' || !XP.down) return; const d = XP.down; XP.down = null; if (!d.moved) { const b = pick(e); if (b) xJump(b); } });
+  canvas.addEventListener('wheel', (e) => { if (state !== 'explore') return; XP.dist = Math.max(200, Math.min(900, XP.dist * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - (lastNow || now)) / 1000); lastNow = now;
-  if (state === 'fly') { t += dt; film(dt); } else if (state === 'start') idle(now);
+  if (state === 'fly') { t += dt; film(dt); } else if (state === 'start') idle(now); else if (state === 'explore') exploreTick(dt);
   towerLight.material.opacity = (Math.sin(now / 300) > 0) ? 1 : 0.2;
   if (state === 'fly' && endScene && endScene.pre && endScene.g.visible) endScene.pre();
   renderer.render(scene, camera);
