@@ -464,6 +464,50 @@ function burst(dur, vol, freq, type) {
   g.gain.setValueAtTime(vol, AC.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
   s.connect(f); f.connect(g); g.connect(master); s.start();
 }
+// The space whale's song: a gliding, vowel-shaped voice with a huge echo, and the rocket radio's little reply
+let verb_ = null;
+function spaceVerb() {
+  if (verb_) return verb_;
+  const len = Math.floor(AC.sampleRate * 4.5), b = AC.createBuffer(2, len, AC.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
+  verb_ = AC.createConvolver(); verb_.buffer = b; const g = AC.createGain(); g.gain.value = 0.8; verb_.connect(g); g.connect(master);
+  return verb_;
+}
+const mfreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// notes: [midi, start, duration, glideFromMidi]
+function sing(notes, who, vol) {
+  if (!AC || !soundOn) return;
+  const t0 = AC.currentTime + 0.05, end = t0 + Math.max(...notes.map(n => n[1] + n[2])) + 0.6;
+  const out = AC.createGain(); out.gain.value = 0.0001;
+  const dry = AC.createGain(); dry.gain.value = who === 'far' ? 0.08 : 0.55; out.connect(dry); dry.connect(master);
+  const wet = AC.createGain(); wet.gain.value = 1; out.connect(wet); wet.connect(spaceVerb());
+  const os = [];
+  if (who === 'radio') {
+    const o = AC.createOscillator(); o.type = 'triangle'; const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
+    o.connect(bp); bp.connect(out); os.push(o);
+    for (const [m, st, d] of notes) { o.frequency.setValueAtTime(mfreq(m), t0 + st); out.gain.setTargetAtTime(vol, t0 + st, 0.01); out.gain.setTargetAtTime(0.0001, t0 + st + d * 0.8, 0.04); }
+  } else {
+    const o = AC.createOscillator(), o2 = AC.createOscillator(); o.type = 'sawtooth'; o2.type = 'sine';
+    const f1 = AC.createBiquadFilter(), f2 = AC.createBiquadFilter(), lp = AC.createBiquadFilter();
+    f1.type = 'bandpass'; f1.frequency.value = 420; f1.Q.value = 3; f2.type = 'bandpass'; f2.frequency.value = 900; f2.Q.value = 5; lp.type = 'lowpass'; lp.frequency.value = 1700;
+    const g1 = AC.createGain(); g1.gain.value = 1; const g2 = AC.createGain(); g2.gain.value = 0.55; const g3 = AC.createGain(); g3.gain.value = 0.35;
+    o.connect(f1); f1.connect(g1); o.connect(f2); f2.connect(g2); o2.connect(g3); g1.connect(lp); g2.connect(lp); g3.connect(lp); lp.connect(out);
+    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 4.6; lg.gain.value = 22; lfo.connect(lg); lg.connect(o.detune); lg.connect(o2.detune);
+    os.push(o, o2, lfo);
+    for (const [m, st, d, from] of notes) {
+      const ts = t0 + st, f = mfreq(m);
+      for (const osc of [o, o2]) {
+        if (from) { osc.frequency.setValueAtTime(mfreq(from), ts); osc.frequency.exponentialRampToValueAtTime(f, ts + Math.min(0.7, d * 0.5)); }
+        else osc.frequency.setTargetAtTime(f, ts, 0.09);
+      }
+      // the vowel opens from "oo" to "ah" as each note swells
+      f2.frequency.setTargetAtTime(700, ts, 0.05); f2.frequency.setTargetAtTime(1150, ts + 0.15, d * 0.4);
+      out.gain.setTargetAtTime(vol, ts, 0.18); out.gain.setTargetAtTime(vol * 0.35, ts + d * 0.85, 0.12);
+    }
+    out.gain.setTargetAtTime(0.0001, end - 0.6, 0.25);
+  }
+  os.forEach(o => { o.start(t0); o.stop(end + 1.5); });
+}
 // Slow swelling chords, like an organ in a cathedral, for space and the black hole
 let pad_ = null;
 function padChord(notes, vol, fade) {
@@ -1585,9 +1629,24 @@ function buildEnding(id) {
     E.say = (text) => { caption(text, text.startsWith('"') ? 2 : 4.8); speak(text.replace(/"/g, ''), text.startsWith('"') ? 1.4 : 0.9); };
   } else if (id === 'whale') {
     const neb = glowSprite('rgba(80,160,255,0.45)', 'rgba(30,60,160,0.2)', 3500); neb.position.set(-2000, 400, -6000); g.add(neb);
-    E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g);
-    E.lines = [[0.5, 'All is quiet...'], [5, 'Wait... what was that?'], [10, 'A giant space whale!'], [16, 'It is singing to you.'], [22, 'It guides you home through the stars 🐋']];
-    E.sfx = [[5, 'whale'], [12, 'whale'], [19, 'whale'], [22, 'fanfare']];
+    const neb2 = glowSprite('rgba(200,120,255,0.35)', 'rgba(90,40,160,0.15)', 2600); neb2.position.set(2500, -300, 5000); g.add(neb2);
+    E.whale = makeWhale(); E.whale.g.scale.setScalar(9); g.add(E.whale.g); E.glow = E.whale.g.children.find(o => o.isSprite);
+    E.earth = makeEarth(300); E.earth.position.set(60, -260, 1500); g.add(E.earth);
+    // the song, as notes on the film's clock: [midi, start, duration, glideFrom]
+    const A = [[50, 0, 2.2, 45], [57, 2.3, 1.5], [55, 3.9, 0.7], [53, 4.7, 0.7], [57, 5.5, 1.1], [62, 6.7, 2.8, 57]];
+    const RADIO = [[74, 0, 0.4], [81, 0.45, 0.4], [79, 0.9, 0.25], [77, 1.2, 0.25], [81, 1.5, 0.4], [86, 2.0, 0.7]];
+    const B = [[62, 0, 1.6, 57], [67, 1.7, 0.6], [69, 2.4, 0.6], [74, 3.1, 2.2, 69], [72, 5.4, 0.8], [69, 6.3, 2.4]];
+    const C = [[57, 0, 2.0, 50], [65, 2.1, 1.2], [69, 3.4, 1.2], [74, 4.7, 1.4], [78, 6.2, 4.0, 74]];
+    const HARM = [[81, 2.1, 1.1], [84, 3.4, 1.1], [86, 4.7, 1.3], [90, 6.2, 2.5]];
+    const LAST = [[62, 0, 4.2, 66]];
+    const FAR = [[50, 0, 1.8, 45], [57, 1.9, 1.4], [62, 3.4, 2.2, 57]];
+    E.song = [];
+    const add = (notes, at, who) => notes.forEach(([m, st, d]) => E.song.push({ at: at + st, d, m, who }));
+    add(FAR, 5, 'far'); add(A, 15.5, 'whale'); add(RADIO, 27.5, 'radio'); add(B, 32, 'whale'); add(C, 42.5, 'whale'); add(HARM, 42.5, 'radio'); add(LAST, 53.5, 'whale');
+    E.rings = E.song.map(n => { const r = new THREE.Mesh(new THREE.TorusGeometry(1, n.who === 'radio' ? 0.03 : 0.05, 6, 48), new THREE.MeshBasicMaterial({ color: n.who === 'radio' ? 0xffe27a : new THREE.Color().setHSL((0.5 + (n.m - 45) / 50) % 1, 0.8, 0.65), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); r.visible = false; g.add(r); return r; });
+    E.lines = [[0.5, 'All is quiet...'], [4, 'Wait... can you hear that?'], [9.5, 'A giant space whale!'], [13.3, 'And it is singing.'], [25.3, `${pilot} plays the song back on the radio...`], [30.6, 'The whale sings back!'], [40.8, 'Now they sing together...'], [53, 'And the song lights the way home, through the stars. 🐋']];
+    E.sfx = [[0.5, () => padChord([45, 52, 57, 60], 0.12, 4)], [5, () => sing(FAR, 'far', 0.12)], [14.5, () => padChord([38, 45, 50, 53], 0.14, 3)], [15.5, () => sing(A, 'whale', 0.32)], [27.5, () => sing(RADIO, 'radio', 0.09)], [31.5, () => padChord([43, 50, 55, 58], 0.14, 3)], [32, () => sing(B, 'whale', 0.32)], [42, () => padChord([38, 45, 50, 53, 57], 0.2, 5)], [42.5, () => { sing(C, 'whale', 0.34); sing(HARM, 'radio', 0.07); }], [48.7, () => padChord([38, 45, 50, 54, 57, 62], 0.26, 2.5)], [53.5, () => sing(LAST, 'whale', 0.3)], [55, 'sparkle'], [56, () => padChord([50, 57, 62, 66, 69, 74], 0.22, 3)]];
+    E.say = (text) => { caption(text, 4.5); speak(text, 0.95); };
   } else {
     const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
     ['#e63e3e', '#ff8c2a', '#fcd030', '#4cc35a', '#3a8ae8', '#9a5ae0'].forEach((col, i) => { x.fillStyle = col; x.fillRect(0, i * 256 / 6, 64, 256 / 6 + 1); });
@@ -2082,11 +2141,37 @@ function updateEnding(E, lt, dt) {
     }
     hudEl.textContent = lt < 6 ? 'LOCATION       ???' : lt < 17 ? 'DIMENSIONS     7... 11... 26...' : lattice ? 'TIME           ALL OF IT, AT ONCE' : '';
   } else if (E.id === 'whale') {
-    const w = E.whale.g, k = seg(lt, 4, 30);
-    w.position.set(lerp(-260, 220, k), 10 + Math.sin(lt * 0.6) * 6, 80 + Math.sin(k * Math.PI) * 20); w.rotation.set(Math.sin(lt * 0.7) * 0.06, Math.PI / 2 + 0.25, 0);
-    E.whale.tail.rotation.x = Math.sin(lt * 1.6) * 0.35;
-    R.position.set(Math.sin(lt * 0.3) * 4, 0, 30); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0.2, 0, 1).normalize());
-    camera.position.set(-30, 8, -30); camera.lookAt(lt < 8 ? R.position : w.position.clone().lerp(R.position, 0.3));
+    const w = E.whale.g;
+    // the rocket cruises forward; the whale swims up alongside, then leads the way home
+    R.position.set(Math.sin(lt * 0.3) * 3, Math.sin(lt * 0.2) * 2, 30 + lt * 6); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0, 1));
+    const arrive = smooth(seg(lt, 4, 14)), lead = smooth(seg(lt, 52, 60));
+    w.position.set(lerp(-160, -42, arrive) + lead * 40, 14 + Math.sin(lt * 0.6) * 5 + lead * 12, R.position.z + lerp(190, 18, arrive) + lead * 90);
+    w.rotation.set(Math.sin(lt * 0.5) * 0.05, Math.sin(lt * 0.3) * 0.08, Math.sin(lt * 0.4) * 0.06);
+    E.whale.tail.rotation.x = Math.sin(lt * 1.4) * 0.35;
+    E.earth.userData.globe.rotation.y += dt * 0.02; E.earth.visible = lt > 50;
+    // rings of light for every note: big coloured ones from the whale, little gold ones from the radio
+    const head = w.localToWorld(V(0, 0.2, 3.2)), radioAt = R.position.clone().add(V(0, 1.5, 0));
+    let loud = 0;
+    E.song.forEach((n, i) => {
+      const r = E.rings[i], age = lt - n.at, life = n.who === 'radio' ? 2.2 : 4.5;
+      r.visible = age >= 0 && age < life;
+      if (n.who !== 'radio' && age >= 0 && age < n.d) loud = Math.max(loud, n.who === 'far' ? 0.2 : 1);
+      if (!r.visible) return;
+      r.position.copy(n.who === 'radio' ? radioAt : head); r.lookAt(camera.position);
+      r.scale.setScalar(n.who === 'radio' ? 1 + age * 5 : 4 + age * (n.who === 'far' ? 8 : 22));
+      r.material.opacity = (1 - age / life) * (n.who === 'far' ? 0.3 : 0.9);
+    });
+    E.glowK = lerp(E.glowK || 0, loud, Math.min(1, dt * 4));
+    if (E.glow) E.glow.scale.setScalar(16 * (1 + E.glowK * 0.8));
+    // cameras
+    const mid = w.position.clone().lerp(R.position, 0.5);
+    if (lt < 4) { camera.position.set(R.position.x - 30, 8, R.position.z - 30); camera.lookAt(R.position); }
+    else if (lt < 9.5) { camera.position.set(R.position.x - 30, 8, R.position.z - 30); camera.lookAt(R.position.clone().lerp(w.position, smooth(seg(lt, 4, 9.5)) * 0.7)); }
+    else if (lt < 25.3) { const a = -2.4 + (lt - 9.5) * 0.03; camera.position.set(mid.x + Math.cos(a) * 110, mid.y + 22, mid.z + Math.sin(a) * 110); camera.lookAt(mid); }
+    else if (lt < 30.6) { camera.position.set(R.position.x + 5, R.position.y + 3, R.position.z - 7); camera.lookAt(w.position.clone().add(V(0, 4, 10))); }
+    else if (lt < 40.8) { camera.position.set(w.position.x - 70, w.position.y + 6, w.position.z + 40); camera.lookAt(mid.clone().add(V(0, 4, 0))); }
+    else if (lt < 53) { const a = (lt - 40.8) * 0.22; camera.position.set(mid.x + Math.sin(a) * 120, mid.y + 30 + Math.sin(a * 0.5) * 15, mid.z + Math.cos(a) * 120); camera.lookAt(mid); }
+    else { camera.position.set(R.position.x + 8, R.position.y + 16, R.position.z - 60); camera.lookAt(w.position.clone().lerp(E.earth.position, 0.12)); }
   } else {
     const inTunnel = lt < 12;
     E.tunnel.visible = inTunnel; E.galaxy.visible = !inTunnel; E.core.visible = !inTunnel;
@@ -2108,9 +2193,9 @@ const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
 const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
 const CLONE_FIN = END + 60;
-const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home';
+const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home' || ending.id === 'whale';
 const PORTAL_FIN = END + 60;
-const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 11, END + 15, END + 20.5, END + 27, END + 32, END + 38.5, END + 46.5, END + 50, END + 57.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'whale' ? [...STOPS.filter(x => x <= END), END + 9.5, END + 15.5, END + 25.3, END + 32, END + 40.8, END + 53, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 11, END + 15, END + 20.5, END + 27, END + 32, END + 38.5, END + 46.5, END + 50, END + 57.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
 const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
