@@ -69,7 +69,9 @@
   #xui { position: fixed; z-index: 4; right: max(14px, env(safe-area-inset-right, 0px)); top: calc(7vh + 10px); max-width: 46vw; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
   #xui[hidden] { display: none; }
   #xui p { margin: 0; font: 600 14px var(--body); color: #9ff0ff; text-shadow: 1px 1px 0 #000; }
-  #xui button { pointer-events: auto; padding: 0 18px; }
+  #xui button { pointer-events: auto; padding: 0 18px; min-width: 220px; }
+  #xui button[hidden] { display: none; }
+  #xui .go { height: 52px; font-size: 18px; }
   #found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
   #found li.got { color: #9ff0c8; }
   #found button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 6px 10px; width: 100%; text-align: left; cursor: pointer; }
@@ -110,7 +112,10 @@
 </div>
 
 <div id="xui" hidden>
-  <p>Tap a glowing node to jump there · Drag to look around</p>
+  <p id="x-hint"></p>
+  <button type="button" class="xbtn" id="x-fly">🛸 FLY INTO THE RELAY</button>
+  <button type="button" class="go" id="x-engage" hidden>🚀 ENGAGE</button>
+  <button type="button" class="again2" id="x-leave" hidden>↩ LEAVE THE MAP</button>
   <button type="button" class="again2" id="explore-exit">🏠 EXIT</button>
 </div>
 
@@ -2677,6 +2682,9 @@ document.getElementById('explore-pick').addEventListener('click', startExplore);
 document.getElementById('explore-start').addEventListener('click', startExplore);
 document.getElementById('explore-end').addEventListener('click', startExplore);
 document.getElementById('explore-exit').addEventListener('click', stopExplore);
+document.getElementById('x-fly').addEventListener('click', () => xFlyIn());
+document.getElementById('x-engage').addEventListener('click', () => xEngage());
+document.getElementById('x-leave').addEventListener('click', () => xLeave());
 document.getElementById('pick-back').addEventListener('click', () => { document.getElementById('pick').hidden = true; document.getElementById('start').hidden = false; });
 document.getElementById('replay').addEventListener('click', () => replay(ending.id));
 document.getElementById('skip').addEventListener('click', () => {
@@ -2728,17 +2736,6 @@ function nodeInfo(seed) {
   const kids = []; const k = 4 + Math.floor(r() * 2); for (let i = 0; i < k; i++) kids.push(xhash(seed, i + 1));
   return { seed, name: seed === 1 ? 'Our Galaxy' : name, type: XTYPES[ti], ti, hue, fact: seed === 1 ? 'Home. The galaxy where it all began, with four hundred billion stars.' : facts[ti], kids, r };
 }
-function xBeacon(info, back) {
-  const b = new THREE.Group(), col = new THREE.Color().setHSL(back ? 0.1 : 0.5 + info.hue * 0.15, 0.9, 0.62);
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(6, 0), new THREE.MeshBasicMaterial({ color: 0xffffff })); b.add(core);
-  const rings = [0, 1].map(i => { const r = new THREE.Mesh(new THREE.TorusGeometry(11 + i * 5, 0.5, 6, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); b.add(r); return r; });
-  const halo = glowSprite('rgba(255,255,255,0.9)', `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.4)`, 60); b.add(halo);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 260, 6, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })); b.add(beam);
-  const lab = labelSprite((back ? '← ' : '') + info.name, back ? '#ffd27a' : '#9ff0ff'); lab.scale.set(64, 16, 1); lab.position.y = 28; b.add(lab);
-  const hit = new THREE.Mesh(new THREE.SphereGeometry(30, 10, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); b.add(hit);
-  b.userData = { info, core, rings, halo, hit, back };
-  return b;
-}
 function xWorld(info) {
   const W = new THREE.Group(), r = info.r, hc = (h, s, l) => new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l), H = info.hue;
   W.add(new THREE.AmbientLight(0xffffff, 0.35));
@@ -2758,23 +2755,83 @@ function xWorld(info) {
   }
   return W;
 }
+// ---- the relay: every node has one. Fly in, plot a course on its star map, then engage ----
+const RELAY_AT = V(150, 40, 90), PARK_AT = V(60, 10, 230);
+function xRelay() {
+  const g = new THREE.Group(), add = (m) => { g.add(m); return m; };
+  const core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(9, 1), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+  const halo = add(glowSprite('rgba(255,255,255,1)', 'rgba(106,240,255,0.45)', 110));
+  const rings = [[26, 0x6af0ff], [34, 0xffffff], [42, 0xb48aff]].map(([r, c], i) => { const m = add(new THREE.Mesh(new THREE.TorusGeometry(r, 1.3, 8, 80), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }))); m.userData.axis = [V(1, 0, 0), V(0, 1, 0), V(1, 1, 0).normalize()][i]; return m; });
+  // six long crystal spikes give it its shape: a star made of light
+  for (const d of [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)]) { const s = new THREE.Mesh(new THREE.OctahedronGeometry(4, 0), new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })); s.scale.set(1, 7, 1); s.position.copy(d).multiplyScalar(52); s.quaternion.setFromUnitVectors(V(0, 1, 0), d); add(s); }
+  // the gate the ship flies through
+  const gate = add(new THREE.Mesh(new THREE.TorusGeometry(15, 1.6, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const hit = add(new THREE.Mesh(new THREE.SphereGeometry(50, 12, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })));
+  const lab = labelSprite('RELAY', '#ffd27a'); lab.scale.set(48, 12, 1); lab.position.y = 62; add(lab);
+  return { g, core, halo, rings, gate, hit, lab };
+}
+function xSay(text) { typeCaption(text); speak(text, 0.55); SFX.ping(); }
+function xUI(mode) {
+  XP.mode = mode;
+  const on = (id, v) => { document.getElementById(id).hidden = !v; };
+  on('x-fly', mode === 'orbit'); on('x-engage', mode === 'map' && !!XP.route); on('x-leave', mode === 'map');
+  const hint = document.getElementById('x-hint');
+  hint.textContent = mode === 'orbit' ? 'Tap the relay (or the button) to fly inside · Drag to look around' : mode === 'map' ? (XP.route ? XP.courseText : 'Tap any glowing dot on the map to plot a course') : '';
+}
 function xGo(seed, fromSeed) {
   if (XP.world) XP.g.remove(XP.world);
-  XP.beacons.forEach(b => XP.g.remove(b)); XP.beacons = [];
-  const info = nodeInfo(seed); XP.seed = seed; XP.info = info;
+  const info = nodeInfo(seed); XP.seed = seed; XP.info = info; if (fromSeed) XP.prevOf[seed] = fromSeed;
   XP.world = new THREE.Group(); XP.g.add(XP.world); XP.world.add(xWorld(info));
-  const list = info.kids.map(k => [k, false]); if (fromSeed) list.unshift([fromSeed, true]);
-  const threads = [];
-  list.forEach(([s, back], i) => {
-    const b = xBeacon(nodeInfo(s), back), a = i / list.length * Math.PI * 2 + 0.4, el = Math.sin(i * 2.3 + seed % 7) * 0.45;
-    b.position.set(Math.cos(a) * Math.cos(el) * 250, Math.sin(el) * 150, Math.sin(a) * Math.cos(el) * 250);
-    XP.g.add(b); XP.beacons.push(b); threads.push(0, 0, 0, b.position.x, b.position.y, b.position.z);
-  });
-  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(threads, 3));
-  XP.world.add(new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false })));
+  XP.relay = xRelay(); XP.relay.g.position.copy(RELAY_AT); XP.relay.lab.material.map.dispose(); const l2 = labelSprite('RELAY · ' + info.name, '#ffd27a'); l2.scale.set(70, 17, 1); l2.position.y = 64; XP.relay.g.remove(XP.relay.lab); XP.relay.g.add(l2); XP.world.add(XP.relay.g);
+  XP.relay.gate.lookAt(PARK_AT.clone().sub(RELAY_AT));
+  // faint threads off to the neighbouring relays, far away
+  const th = []; info.kids.concat(XP.prevOf[seed] ? [XP.prevOf[seed]] : []).forEach((k, i) => { const r = rng(k), d = V(r() - 0.5, (r() - 0.5) * 0.5, r() - 0.5).normalize().multiplyScalar(2600); th.push(RELAY_AT.x, RELAY_AT.y, RELAY_AT.z, d.x, d.y, d.z); const s = glowSprite('rgba(255,255,255,0.9)', 'rgba(106,240,255,0.3)', 60); s.position.copy(d); XP.world.add(s); });
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(th, 3));
+  XP.world.add(new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })));
   hudEl.textContent = `NODE           ${info.name.toUpperCase()}\nTYPE           ${info.type.toUpperCase()}\nJUMPS          ${XP.jumps}\nFROM HOME      ${XP.ly ? XP.ly.toLocaleString('en-GB') + ' MILLION LIGHT-YEARS' : 'RIGHT HERE'}`;
   caption(`${info.name}: ${info.fact}`, 7);
   const pr = rng(seed)(); const root = 45 + Math.floor(pr * 12); padChord(pr < 0.5 ? [root - 12, root - 5, root, root + 3, root + 7] : [root - 12, root - 5, root, root + 4, root + 7], 0.14, 2);
+}
+// the star map inside the relay: here, its neighbours, and theirs
+function xBuildMap() {
+  if (XP.mapG) XP.g.remove(XP.mapG);
+  const M = new THREE.Group(); M.position.set(0, 6000, 0); XP.g.add(M); XP.mapG = M; XP.mapNodes = []; XP.route = null;
+  const grid = new THREE.GridHelper(520, 26, 0x2a8aa0, 0x103a48); grid.position.y = -45; M.add(grid);
+  const wall = new THREE.Mesh(new THREE.TorusGeometry(260, 2, 8, 120), new THREE.MeshBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })); wall.rotation.x = Math.PI / 2; wall.position.y = -45; M.add(wall);
+  const node = (seed, pos, parent, ring, back) => {
+    const info = nodeInfo(seed), col = new THREE.Color().setHSL(back ? 0.1 : (0.5 + info.ti / XTYPES.length * 0.5) % 1, 0.85, 0.62);
+    const g = new THREE.Group(); g.position.copy(pos); M.add(g);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(ring ? 3.2 : 5, 16, 12), new THREE.MeshBasicMaterial({ color: ring ? col : 0xffffff })); g.add(dot);
+    g.add(glowSprite('rgba(255,255,255,0.9)', `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},0.4)`, ring ? 24 : 40));
+    const lab = labelSprite(ring ? (back ? '← ' : '') + info.name : 'YOU ARE HERE', ring ? (back ? '#ffd27a' : '#9ff0ff') : '#ffffff'); lab.scale.set(ring === 2 ? 30 : 40, ring === 2 ? 7.5 : 10, 1); lab.position.y = 11; g.add(lab);
+    const sub = labelSprite(info.type.toUpperCase(), '#7ab0c0'); sub.scale.set(ring === 2 ? 26 : 32, ring === 2 ? 6.5 : 8, 1); sub.position.y = -10; if (ring) g.add(sub);
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(12, 8, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); g.add(hit);
+    const n = { seed, info, g, dot, hit, parent, ring, back, pos }; if (ring) XP.mapNodes.push(n); return n;
+  };
+  const here = node(XP.seed, V(0, 0, 0), null, 0);
+  const ring1 = XP.info.kids.map(k => [k, false]); if (XP.prevOf[XP.seed]) ring1.unshift([XP.prevOf[XP.seed], true]);
+  const lines = [];
+  ring1.forEach(([k, back], i) => {
+    const a = i / ring1.length * Math.PI * 2 + 0.3, p = V(Math.cos(a) * 85, Math.sin(i * 2.1) * 14, Math.sin(a) * 85);
+    const n1 = node(k, p, here, 1, back); lines.push(0, 0, 0, p.x, p.y, p.z);
+    if (back) return;
+    nodeInfo(k).kids.slice(0, 3).forEach((k2, j) => { const a2 = a + (j - 1) * 0.32, p2 = V(Math.cos(a2) * 185, Math.sin(i + j * 1.7) * 22, Math.sin(a2) * 185); node(k2, p2, n1, 2, false); lines.push(p.x, p.y, p.z, p2.x, p2.y, p2.z); });
+  });
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  M.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x6af0ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false })));
+}
+function xPlot(n) {
+  const path = n.ring === 2 ? [n.parent, n] : [n];
+  if (XP.routeMesh) XP.mapG.remove(XP.routeMesh);
+  const pts = [V(0, 0, 0)].concat(path.map(p => p.pos));
+  const curve = new THREE.CatmullRomCurve3(pts.length > 2 ? pts : [pts[0], pts[0].clone().lerp(pts[1], 0.5).add(V(0, 6, 0)), pts[1]]);
+  XP.routeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 1.3, 8, false), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  XP.mapG.add(XP.routeMesh);
+  XP.route = path.map(p => p.seed);
+  const ly = path.reduce((s, p) => s + 3 + Math.floor(rng(p.seed)() * 400), 0);
+  XP.courseText = `Course: ${[XP.info.name].concat(path.map(p => p.info.name)).join(' → ')} · ${path.length} jump${path.length > 1 ? 's' : ''} · ${ly.toLocaleString('en-GB')} million light-years`;
+  SFX.blip(); xUI('map');
+  if (!XP.taught.plot) { XP.taught.plot = true; setTimeout(() => xSay('COURSE PLOTTED. PRESS ENGAGE. THE RELAY FOLDS SPACE, AND THROWS YOU ALONG THE THREADS, NODE BY NODE.'), 400); }
 }
 function startExplore(fromFilm) {
   XP.fromFilm = fromFilm === true;
@@ -2786,52 +2843,116 @@ function startExplore(fromFilm) {
   setEngine(0, 1); canvas.style.filter = ''; canvas.style.transform = '';
   shown = 'explore'; show('none'); rocket.group.visible = false;
   XP.g = new THREE.Group(); scene.add(XP.g); XP.g.add(makeStars(5000, 9000, 31));
-  XP.jumps = 0; XP.ly = 0; XP.warp = null; XP.yaw = 0.7; XP.pitch = 0.32; XP.dist = 430;
-  state = 'explore'; xGo(1, 0);
+  XP.ship = makeRocket(); XP.ship.stage1.visible = false; XP.ship.group.scale.setScalar(0.9); XP.g.add(XP.ship.group);
+  // the tunnel of streaking stars for the jumps
+  { const n = 1800, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), R = rng(5); for (let i = 0; i < n; i++) { const a = R() * Math.PI * 2, r = 25 + R() * 90, z = R() * 4200, c = new THREE.Color().setHSL(0.5 + R() * 0.25, 0.8, 0.7); pos.set([Math.cos(a) * r, Math.sin(a) * r, z, Math.cos(a) * r, Math.sin(a) * r, z + 60 + R() * 80], i * 6); col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6); } const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); XP.tunnel = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); XP.tunnel.position.set(0, -6000, 0); XP.g.add(XP.tunnel); }
+  XP.jumps = 0; XP.ly = 0; XP.anim = null; XP.yaw = 0.95; XP.pitch = 0.3; XP.dist = 470; XP.prevOf = {}; XP.taught = XP.taught || {}; XP.route = null;
+  state = 'explore'; xGo(1, 0); xUI('orbit');
   SFX.ping();
-  if (XP.fromFilm) typeCaption(`THE NETWORK IS OPEN, ${pilot.toUpperCase()}. TAP A NODE TO JUMP.`);
+  if (!XP.taught.relay) { XP.taught.relay = true; setTimeout(() => xSay(`${XP.fromFilm ? 'THE NETWORK IS OPEN, ' + pilot.toUpperCase() + '. ' : ''}EVERY STAR WE REACHED HAS A RELAY, LIKE THIS ONE. FLY INSIDE, AND I WILL SHOW YOU THE MAP.`), 1200); }
 }
 function stopExplore() {
-  if (XP.g) scene.remove(XP.g); XP.g = null; XP.world = null; XP.beacons = [];
+  if (XP.g) scene.remove(XP.g); XP.g = null; XP.world = null; XP.mapG = null; XP.anim = null;
   document.getElementById('xui').hidden = true; hudEl.textContent = ''; caption('', 0.1); stopPad(1);
   camera.fov = 55; camera.updateProjectionMatrix(); rocket.group.visible = true;
   shown = '';
   if (XP.fromFilm) { state = 'end'; document.getElementById('end').hidden = false; scenery('pad'); return; }
   state = 'start'; document.getElementById('start').hidden = false;
 }
+function xFlyIn() {
+  if (XP.mode !== 'orbit' || XP.anim) return;
+  xUI('enter'); XP.anim = { kind: 'in', t: 0 }; SFX.whoosh(); caption('Flying into the relay...', 2.5);
+}
+function xEngage() {
+  if (!XP.route || XP.anim) return;
+  xUI('jump'); XP.anim = { kind: 'jump', t: 0, hops: XP.route.slice(), from: XP.seed, i: 0 }; SFX.whoosh(); caption('ENGAGE! 🚀', 1.5);
+}
+function xLeave() { if (XP.anim) return; xUI('exit'); XP.anim = { kind: 'out', t: 0 }; }
 function exploreTick(dt) {
-  XP.beacons.forEach((b, i) => { const u = b.userData; u.rings[0].rotation.set(Math.PI / 2, 0, performance.now() / 900 + i); u.rings[1].rotation.set(performance.now() / 1400 + i, performance.now() / 1100, 0); u.core.rotation.y += dt * 1.5; u.halo.scale.setScalar(60 * (1 + Math.sin(performance.now() / 300 + i) * 0.15)); });
+  const now = performance.now();
+  const ship = XP.ship.group;
+  if (XP.relay) { XP.relay.rings.forEach((r, i) => r.rotateOnAxis(r.userData.axis, dt * (0.4 + i * 0.25) * (i % 2 ? -1 : 1))); XP.relay.core.rotation.y += dt * 0.8; XP.relay.halo.scale.setScalar(110 * (1 + Math.sin(now / 400) * 0.08)); }
   if (XP.world) XP.world.traverse(o => { if (o.userData && o.userData.spinners) o.userData.spinners.forEach(s => { s.rotation.y += dt * (s.userData.speed || 0.05); }); });
-  if (XP.warp) {
-    // fly at the beacon, stretch the view, then arrive somewhere new
-    const W = XP.warp; W.t += dt; const k = Math.min(1, W.t / 1.6);
-    camera.position.copy(W.from).lerp(W.to, k * k);
-    camera.fov = 55 + 70 * k * k; camera.updateProjectionMatrix(); camera.lookAt(W.to.clone().add(W.to.clone().sub(W.from).normalize().multiplyScalar(100)));
-    if (k >= 1) { XP.warp = null; camera.fov = 55; camera.updateProjectionMatrix(); flash('#fff', 600); XP.jumps++; XP.ly += 3 + Math.floor(rng(W.seed)() * 400); xGo(W.seed, W.back ? (XP.prevOf[W.seed] || 0) : W.fromSeed); if (!W.back) XP.prevOf[W.seed] = W.fromSeed; SFX.ping(); }
+  flicker(XP.ship.flame2, XP.anim ? 0.8 : 0.25, now / 1000);
+  const A = XP.anim, toRelay = RELAY_AT.clone().sub(PARK_AT).normalize();
+  const aimShip = (dir) => ship.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
+  if (XP.mode === 'orbit' && !A) {
+    ship.position.copy(PARK_AT).add(V(0, Math.sin(now / 900) * 2, 0)); aimShip(toRelay);
+    XP.yaw += dt * 0.03;
+    const cp = Math.cos(XP.pitch), c = V(70, 20, 90);
+    camera.position.set(c.x + Math.cos(XP.yaw) * cp * XP.dist, c.y + Math.sin(XP.pitch) * XP.dist, c.z + Math.sin(XP.yaw) * cp * XP.dist); camera.lookAt(c);
     return;
   }
-  XP.yaw += dt * 0.04;
-  const cp = Math.cos(XP.pitch);
-  camera.position.set(Math.cos(XP.yaw) * cp * XP.dist, Math.sin(XP.pitch) * XP.dist, Math.sin(XP.yaw) * cp * XP.dist); camera.lookAt(0, 0, 0);
+  if (!A && XP.mode === 'map') {
+    const M = XP.mapG.position;
+    camera.position.set(M.x + Math.sin(now / 6000) * 30 + XP.mapYaw * 200, M.y + 170, M.z + 240); camera.lookAt(M.x, M.y - 10, M.z);
+    XP.mapNodes.forEach(n => { n.dot.scale.setScalar(XP.route && XP.route.includes(n.seed) ? 1.6 + Math.sin(now / 150) * 0.2 : 1); });
+    if (XP.routeMesh) XP.routeMesh.material.opacity = 0.7 + Math.sin(now / 200) * 0.25;
+    return;
+  }
+  if (!A) return;
+  A.t += dt;
+  if (A.kind === 'in') {
+    // the ship flies through the gold gate into the heart of the relay
+    const k = Math.min(1, A.t / 2.6), e = k * k * (3 - 2 * k);
+    ship.position.copy(PARK_AT).lerp(RELAY_AT, e); aimShip(toRelay);
+    camera.position.copy(ship.position).addScaledVector(toRelay, -45).add(V(0, 12, 0)); camera.lookAt(RELAY_AT);
+    if (k >= 1) {
+      flash('#fff', 700); XP.anim = null; XP.mapYaw = 0; xBuildMap(); xUI('map'); SFX.scan();
+      if (!XP.taught.map) { XP.taught.map = true; xSay('THIS IS THE STAR MAP. EVERY DOT IS A RELAY, AND THE THREADS ARE THE PATHS BETWEEN THEM. TAP ANY DOT, NEAR OR FAR, AND I WILL PLOT A COURSE.'); }
+      else caption('Tap a dot to plot a course.', 3);
+    }
+    return;
+  }
+  if (A.kind === 'out') {
+    // leave the map: fly back out of the gate to where you were parked
+    if (A.t < 0.05 && XP.mapG) { XP.g.remove(XP.mapG); XP.mapG = null; flash('#fff', 500); }
+    const k = Math.min(1, A.t / 2.2), e = k * k * (3 - 2 * k);
+    ship.position.copy(RELAY_AT).lerp(PARK_AT, e); aimShip(toRelay.clone().multiplyScalar(-1));
+    camera.position.copy(PARK_AT).add(V(40, 25, 70)); camera.lookAt(ship.position);
+    if (k >= 1) { XP.anim = null; xUI('orbit'); }
+    return;
+  }
+  if (A.kind === 'jump') {
+    // each hop: a rush through a tunnel of stars, a flash, and the next relay's name
+    const HOP = 1.6, hop = Math.floor(A.t / HOP), hk = (A.t % HOP) / HOP;
+    if (XP.mapG && A.t > 0) { XP.g.remove(XP.mapG); XP.mapG = null; if (XP.world) XP.world.visible = false; }
+    if (hop < A.hops.length) {
+      if (hop !== A.i || A.t < dt * 1.5) { if (hop !== A.i) { flash('#fff', 400); A.i = hop; } SFX.whoosh(); const ni = nodeInfo(A.hops[hop]); caption(`Jump ${hop + 1} of ${A.hops.length}: → ${ni.name}`, 1.6); }
+      const T = XP.tunnel.position;
+      camera.fov = 100; camera.updateProjectionMatrix();
+      camera.position.set(T.x, T.y, T.z + hk * 3800); camera.lookAt(T.x, T.y, T.z + 4000);
+      ship.position.set(T.x, T.y - 6, T.z + hk * 3800 + 30); aimShip(V(0, 0, 1));
+      return;
+    }
+    // arrive: build the new place, and the ship drifts out of its relay
+    camera.fov = 55; camera.updateProjectionMatrix(); flash('#fff', 700);
+    let prev = A.from; A.hops.forEach(s => { XP.prevOf[s] = prev; prev = s; });
+    A.hops.forEach(s => { XP.ly += 3 + Math.floor(rng(s)() * 400); }); XP.jumps += A.hops.length;
+    XP.route = null; XP.routeMesh = null;
+    xGo(A.hops[A.hops.length - 1], XP.prevOf[A.hops[A.hops.length - 1]]); SFX.ping();
+    XP.anim = { kind: 'out', t: 0.06 };
+    xUI('exit');
+  }
 }
 XP.prevOf = {};
-function xJump(b) {
-  if (XP.warp) return;
-  const u = b.userData;
-  XP.warp = { t: 0, from: camera.position.clone(), to: b.position.clone(), seed: u.info.seed, fromSeed: XP.seed, back: u.back };
-  caption(`Jumping to ${u.info.name}...`, 2); SFX.whoosh();
-}
 {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const pick = (e) => { const rc = canvas.getBoundingClientRect(); ndc.set((e.clientX - rc.left) / rc.width * 2 - 1, -(e.clientY - rc.top) / rc.height * 2 + 1); ray.setFromCamera(ndc, camera); const hits = ray.intersectObjects(XP.beacons.map(b => b.userData.hit)); return hits.length ? XP.beacons.find(b => b.userData.hit === hits[0].object) : null; };
-  canvas.addEventListener('pointerdown', (e) => { if (state !== 'explore') return; XP.down = { x: e.clientX, y: e.clientY, yaw: XP.yaw, pitch: XP.pitch, moved: false }; canvas.setPointerCapture(e.pointerId); });
+  const cast = (e, objs) => { const rc = canvas.getBoundingClientRect(); ndc.set((e.clientX - rc.left) / rc.width * 2 - 1, -(e.clientY - rc.top) / rc.height * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObjects(objs); };
+  const pickMap = (e) => { if (!XP.mapG) return null; const h = cast(e, XP.mapNodes.map(n => n.hit)); return h.length ? XP.mapNodes.find(n => n.hit === h[0].object) : null; };
+  const pickRelay = (e) => XP.relay && cast(e, [XP.relay.hit]).length > 0;
+  canvas.addEventListener('pointerdown', (e) => { if (state !== 'explore') return; XP.down = { x: e.clientX, y: e.clientY, yaw: XP.yaw, pitch: XP.pitch, mapYaw: XP.mapYaw || 0, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
     if (state !== 'explore') return;
-    if (XP.down) { const dx = e.clientX - XP.down.x, dy = e.clientY - XP.down.y; if (Math.abs(dx) + Math.abs(dy) > 6) XP.down.moved = true; XP.yaw = XP.down.yaw + dx * 0.006; XP.pitch = Math.max(-1.2, Math.min(1.2, XP.down.pitch + dy * 0.004)); }
-    else canvas.style.cursor = pick(e) ? 'pointer' : 'grab';
+    if (XP.down) { const dx = e.clientX - XP.down.x, dy = e.clientY - XP.down.y; if (Math.abs(dx) + Math.abs(dy) > 6) XP.down.moved = true; if (XP.mode === 'orbit') { XP.yaw = XP.down.yaw + dx * 0.006; XP.pitch = Math.max(-1.2, Math.min(1.2, XP.down.pitch + dy * 0.004)); } else if (XP.mode === 'map') XP.mapYaw = Math.max(-1, Math.min(1, XP.down.mapYaw - dx * 0.003)); }
+    else canvas.style.cursor = (XP.mode === 'map' ? pickMap(e) : XP.mode === 'orbit' && pickRelay(e)) ? 'pointer' : 'grab';
   });
-  canvas.addEventListener('pointerup', (e) => { if (state !== 'explore' || !XP.down) return; const d = XP.down; XP.down = null; if (!d.moved) { const b = pick(e); if (b) xJump(b); } });
-  canvas.addEventListener('wheel', (e) => { if (state !== 'explore') return; XP.dist = Math.max(200, Math.min(900, XP.dist * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('pointerup', (e) => {
+    if (state !== 'explore' || !XP.down) return; const d = XP.down; XP.down = null; if (d.moved || XP.anim) return;
+    if (XP.mode === 'map') { const n = pickMap(e); if (n) xPlot(n); }
+    else if (XP.mode === 'orbit' && pickRelay(e)) xFlyIn();
+  });
+  canvas.addEventListener('wheel', (e) => { if (state !== 'explore' || XP.mode !== 'orbit') return; XP.dist = Math.max(220, Math.min(900, XP.dist * (1 + e.deltaY * 0.001))); e.preventDefault(); }, { passive: false });
 }
 function frame(now) {
   const dt = Math.min(0.05, (now - (lastNow || now)) / 1000); lastNow = now;
