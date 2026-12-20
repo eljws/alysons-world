@@ -1071,6 +1071,7 @@ function buildEnding(id) {
     const sun = glowSprite('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)', 700); sun.position.set(-3000, 1500, 4000); g.add(sun);
     E.heat = glowSprite('rgba(255,220,150,1)', 'rgba(255,90,30,0.55)', 9); E.heat.visible = false; g.add(E.heat);
     // ---- the back garden, where it all started ----
+    const FB = grp(pad, 4, 0, 8); E.fb = FB; FB.visible = false;
     const D = grp(g, 20000, 0, 0); E.D = D; E.dx = 20000;
     E.sky = landingWorld(D, 0x5aa8e8, 0xd8ecff, '#5fae4a');
     const Rn = rng(50);
@@ -1096,14 +1097,16 @@ function buildEnding(id) {
     E.web = canvasPlane(1.6, 1.2, 128, 96, (x, w, h) => { x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 2; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; x.beginPath(); x.moveTo(w / 2, h / 2); x.lineTo(w / 2 + Math.cos(a) * 70, h / 2 + Math.sin(a) * 60); x.stroke(); } for (let r = 10; r < 60; r += 12) { x.beginPath(); x.ellipse(w / 2, h / 2, r * 1.1, r, 0, 0, Math.PI * 2); x.stroke(); } }, { transparent: true, side: THREE.DoubleSide, depthWrite: false });
     E.web.position.set(-1, 2.3, 0); T.add(E.web);
     // the launch pad, the little tree and the big tree it grows into
-    E.pad = box(D, 8, 0.4, 8, '#9a9aa2', 0, 0.2, 0);
-    E.sapling = grp(D, -12, 0, 10); box(E.sapling, 0.15, 0.9, 0.15, '#7a5a34', 0, 0.45, 0); for (let k = 0; k < 3; k++) { const lf = box(E.sapling, 0.5, 0.08, 0.25, '#5ac83a', 0, 0.75 + k * 0.12, 0); lf.rotation.y = k * 1.1; }
+    E.sapling = grp(FB, 0, 0, 0); box(E.sapling, 0.36, 0.3, 0.36, '#c8643a', 0, 0.15, 0); box(E.sapling, 0.06, 0.45, 0.06, '#7a5a34', 0, 0.5, 0); for (let k = 0; k < 3; k++) { const lf = box(E.sapling, 0.28, 0.05, 0.14, '#5ac83a', 0, 0.62 + k * 0.08, 0); lf.rotation.y = k * 1.1; }
     E.bigTree = grp(D, -12, 0, 10); box(E.bigTree, 2.2, 14, 2.2, '#6a4a2a', 0, 7, 0);
     for (const [x, y, z, r] of [[0, 16, 0, 7], [4, 13, 2, 4.5], [-4, 13.5, -1, 5], [1, 19, -2, 4.5], [-2, 12, 4, 4]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), lam('#3f9a3a')); c.position.set(x, y, z); E.bigTree.add(c); }
-    // people
+    // people. The goodbye happens on the real launch pad, so that group lives in the pad scene
+    E.padNow = (lt) => lt >= 5 && lt < 24.5;
+    E.engineAt = (lt) => lt < 5 ? 0.35 : lt < 24.5 ? 0 : lt < 32 ? 0.6 : lt < 38.2 ? 0.7 : 0;
     E.P = makeAstronaut(); D.add(E.P.group);
-    E.mumY = makeMum(); E.mumY.pack.visible = false; E.mumY.paper.visible = false; D.add(E.mumY.g);
-    E.friendY = makeHuman({ skin: '#f0c49c', hair: '#6b4226', shirt: '#ffb84a', pants: '#3a5ab8', shoe: '#e8463c', eye: '#5a3a22', long: true, bow: '#ff5a8a', scale: 0.85 }); D.add(E.friendY.g);
+    E.Py = makeAstronaut(); FB.add(E.Py.group);
+    E.mumY = makeMum(); E.mumY.pack.visible = false; E.mumY.paper.visible = false; FB.add(E.mumY.g);
+    E.friendY = makeHuman({ skin: '#f0c49c', hair: '#6b4226', shirt: '#ffb84a', pants: '#3a5ab8', shoe: '#e8463c', eye: '#5a3a22', long: true, bow: '#ff5a8a', scale: 0.85 }); FB.add(E.friendY.g);
     // fifty years later: best friend with white hair, glasses and a zimmer frame
     E.friendO = makeHuman({ skin: '#f0c49c', hair: '#e8e8ec', shirt: '#9a6ac8', pants: '#5a5a6a', shoe: '#5a3a2a', eye: '#5a3a22', long: true, bow: '#ff5a8a' }); D.add(E.friendO.g);
     for (const s of [-1, 1]) box(E.friendO.head, 0.16, 0.12, 0.02, '#3a3a44', s * 0.12, 0.26, 0.26);
@@ -1124,21 +1127,21 @@ function buildEnding(id) {
     box(E.mumO.head, 0.26, 0.24, 0.26, '#dcdce2', 0, 0.62, -0.18);
     // Biscuit the dog: a puppy, then a sleepy old dog
     const mkDog = (old) => { const d = grp(D, 0, 0, 0), c = old ? '#b8946a' : '#c8945a'; box(d, 0.6, 0.5, 1.1, c, 0, 0.55, 0); const hd = grp(d, 0, 0.8, 0.6); box(hd, 0.45, 0.42, 0.45, c, 0, 0, 0); box(hd, 0.22, 0.18, 0.22, old ? '#e8e8e8' : '#a8743e', 0, -0.08, 0.3); box(hd, 0.08, 0.08, 0.02, '#111', 0, -0.02, 0.42); for (const s of [-1, 1]) { box(hd, 0.12, 0.3, 0.06, '#7a4a2a', s * 0.24, 0.05, -0.05); box(hd, 0.07, 0.07, 0.02, '#111', s * 0.1, 0.08, 0.23); } const legs = []; for (const [x, z] of [[-0.2, 0.38], [0.2, 0.38], [-0.2, -0.38], [0.2, -0.38]]) legs.push(box(d, 0.16, 0.36, 0.16, c, x, 0.18, z)); const tail = grp(d, 0, 0.7, -0.55); box(tail, 0.1, 0.1, 0.45, c, 0, 0.1, -0.2); return { d, hd, legs, tail }; };
-    E.dogY = mkDog(false); E.dogO = mkDog(true);
+    E.dogY = mkDog(false); FB.add(E.dogY.d); E.dogO = mkDog(true);
     E.dogO.d.position.set(8, 0, -5.5); E.dogO.d.rotation.y = -0.6; E.dogO.legs.forEach(l => { l.visible = false; }); E.dogO.d.position.y = -0.3;
     E.zzz = textSprite('Zzz', 0.8); D.add(E.zzz);
     E.snail = grp(D, 0, 0, 0); { const b = box(E.snail, 0.25, 0.14, 0.7, '#c8b48a', 0, 0.07, 0); const sh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), lam('#a8643a')); sh.position.set(0, 0.3, -0.08); E.snail.add(sh); const sw = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 6, 14), lam('#7a4422')); sw.position.set(0.24, 0.3, -0.08); sw.rotation.y = Math.PI / 2; E.snail.add(sw); for (const s of [-1, 1]) box(E.snail, 0.03, 0.22, 0.03, '#c8b48a', s * 0.06, 0.2, 0.33); }
     E.snail.scale.setScalar(0.8);
     E.lines = [
       [0.5, 'The slingshot flings the rocket all the way home.'],
-      [5, 'Back to Earth! But first, remember launch morning?'],
+      [5, 'Back to Earth! But first... remember, just before launch?'],
       [9.5, '"Be home in time for dinner! It\'s spaghetti!" 🍝'],
       [13.5, '"Bring me back a moon rock!"'],
-      [17, `${pilot} planted a tiny tree. "Look after it. I'll only be gone an hour!" 🌱`],
+      [17, `${pilot} gave a tiny tree in a pot. "Plant it in the garden. I'll only be gone an hour!" 🌱`],
       [21.5, 'And Biscuit the puppy gave a big, slobbery goodbye lick. 🐶'],
-      [24.5, 'But near a black hole, time runs slow...'],
+      [24.5, 'Then: strapped in, countdown, liftoff... and the black hole, where time runs slow.'],
       [27.5, `Only an hour passed for ${pilot}... but on Earth, FIFTY YEARS went by!`],
-      [33, 'Home sweet home... but something looks different.'],
+      [33, 'The rocket comes down in the back garden at home... but something looks different.'],
       [37, 'That tiny tree is ENORMOUS! 🌳'],
       [40.5, 'Here comes your best friend, as fast as she can go...'],
       [44, '...which is not very fast. A snail just overtook her. 🐌'],
@@ -1597,18 +1600,19 @@ function updateEnding(E, lt, dt) {
     E.planet.rotation.y += dt * 0.02;
     camera.position.set(lerp(30, 70, k), lerp(30, 0, k), R.position.z - lerp(40, 90, k)); camera.lookAt(R.position.clone().add(V(0, -20, 60)));
   } else if (E.id === 'home') {
-    const dx = E.dx, P = E.P, flash = lt >= 5 && lt < 24.5, space = !flash && lt < 32, garden = !space;
-    canvas.style.filter = flash ? 'sepia(0.75) contrast(1.05) brightness(1.05)' : '';
+    const dx = E.dx, P = E.P, flash = lt >= 5 && lt < 24.5, space = !flash && lt < 32;
+    canvas.style.filter = flash ? 'sepia(0.55) contrast(1.05)' : '';
     E.earth.userData.globe.rotation.y += dt * 0.02; E.earth.userData.clouds.rotation.y += dt * 0.026;
     E.heat.visible = false; rocket.astro.group.visible = true; rocket.flame2.visible = true;
-    hemi.intensity = garden || flash ? 0.3 : hemi.intensity; if (garden || flash) sunLight.intensity = 0.45;
-    // everyone hidden unless their scene says otherwise
+    // the garden has its own lights; the pad and space use the film's normal ones
+    if (lt >= 32) { hemi.intensity = 0.3; sunLight.intensity = 0.45; } else { hemi.intensity = 0.7; sunLight.intensity = 0.9; }
     const fl = flash, fut = lt >= 32; E.st.visible = space;
-    E.mumY.g.visible = E.friendY.g.visible = E.dogY.d.visible = E.sapling.visible = E.pad.visible = fl;
+    E.fb.visible = fl;
     E.friendO.g.visible = E.scooter.visible = E.dogO.d.visible = E.zzz.visible = E.bigTree.visible = E.panels.visible = E.web.visible = E.snail.visible = fut;
-    P.group.visible = fl || (fut && lt >= 38.5);
+    P.group.visible = fut && lt >= 38.5;
     if (space) {
       // the trip home, then the plunge through the atmosphere glowing like a meteor
+      rocket.stage1.visible = false;
       const k = lt < 5 ? smooth(lt / 10) : smooth(0.5 + seg(lt, 24.5, 32) * 0.5);
       R.position.set(0, lerp(80, -40, k), lerp(-200, 200, k)); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -0.3, 1).normalize());
       camera.position.set(40, 30, R.position.z - 60); camera.lookAt(R.position.clone().add(V(0, -30, 80)));
@@ -1616,30 +1620,37 @@ function updateEnding(E, lt, dt) {
       hudEl.textContent = lt > 27.5 ? 'EARTH DATE     +50 YEARS (!)' : '';
       return;
     }
-    E.sky.material.uniforms.top.value.set(fut ? 0x6ab0f0 : 0x5aa8e8); E.sky.material.uniforms.bottom.value.set(fut ? 0xffe2b8 : 0xd8ecff);
+    E.sky.material.uniforms.top.value.set(0x6ab0f0); E.sky.material.uniforms.bottom.value.set(0xffe2b8);
     if (fl) {
-      // launch morning: rocket on the pad, family waving
-      R.position.set(dx, -10.5, 0); R.quaternion.identity(); R.scale.setScalar(1); rocket.flame2.visible = false; rocket.astro.group.visible = false;
-      P.group.position.set(4, 0, 6); P.group.rotation.y = 0.5;
+      // just before launch, on the real launch pad at sunset: the whole two-stage rocket, the tower, and the family saying goodbye
+      R.position.set(0, 0.8, 0); R.quaternion.identity(); R.rotation.set(0, 0, 0); R.scale.setScalar(1);
+      rocket.stage1.visible = true; rocket.stage1.position.set(0, 0, 0); rocket.stage1.rotation.set(0, 0, 0);
+      rocket.flame1.visible = false; rocket.flame2.visible = false; rocket.astro.group.visible = false;
+      arm.rotation.y = 0;
+      const Y = E.Py, OX = 4, OZ = 8;
+      Y.group.position.set(4, 0, 6); Y.group.rotation.y = 0.5;
       E.mumY.g.position.set(7, 0, 4); E.mumY.g.rotation.y = -0.9;
       E.friendY.g.position.set(2, 0, 9); E.friendY.g.rotation.y = 0.9;
-      const plant = lt >= 17 && lt < 21.5;
-      E.sapling.position.set(-12, 0, 10); E.sapling.scale.setScalar(plant ? smooth(seg(lt, 17.5, 19)) * 1.2 + 0.01 : lt >= 21.5 ? 1.2 : 0.01);
-      if (plant) { P.group.position.set(-11.2, 0, 8.6); P.group.rotation.y = -0.52; P.arms.forEach((a, i) => { a.rotation.x = -1 + Math.sin(lt * 6 + i) * 0.3; }); } else P.arms.forEach(a => { a.rotation.x = 0; });
-      P.arms[1].rotation.z = lt > 19.5 && lt < 21.5 ? 2.6 + Math.sin(lt * 9) * 0.3 : 0;
+      // the potted tree: carried, then handed over to the best friend
+      const give = lt >= 17 && lt < 24.5;
+      if (give) { Y.group.position.set(3.3, 0, 7.6); Y.group.rotation.y = Math.atan2(-1.3, 1.4); }
+      const from = V(3.3 - 0.35, 0.95, 7.6 + 0.4), to = V(2 + 0.35, 0.85, 9 - 0.4), hk = smooth(seg(lt, 18.5, 19.7));
+      E.sapling.position.copy(lt < 17 ? V(3.4, 0.95, 6.4) : from.clone().lerp(to, hk));
+      Y.arms.forEach(a => { a.rotation.x = give && lt < 19.7 ? -1.1 : (lt < 17 ? -0.9 : 0); a.rotation.z = 0; });
+      E.friendY.arms.forEach(a => { a.rotation.x = lt > 19.2 ? -1.1 : 0; });
+      if (lt > 19.7 && lt < 21.5) Y.arms[1].rotation.z = 2.6 + Math.sin(lt * 9) * 0.3;
       E.mumY.arms[1].rotation.z = lt > 9.5 && lt < 13 ? 2.6 + Math.sin(lt * 7) * 0.3 : 0;
       E.friendY.arms[0].rotation.z = lt > 13.5 && lt < 17 ? -2.6 - Math.sin(lt * 8) * 0.3 : 0;
       E.friendY.g.position.y = lt > 13.5 && lt < 17 ? Math.abs(Math.sin(lt * 6)) * 0.3 : 0;
       const lick = lt > 21.5;
-      E.dogY.d.position.set(lick ? 4.4 : 5.5, lick ? Math.abs(Math.sin(lt * 7)) * 0.5 : 0, lick ? 7.1 : 9); E.dogY.d.rotation.y = lick ? -2.6 : -2.2;
+      E.dogY.d.position.set(lick ? 4.3 : 5.5, lick ? Math.abs(Math.sin(lt * 7)) * 0.5 : 0, lick ? 8.1 : 9); E.dogY.d.rotation.y = lick ? -1.95 : -2.2;
       E.dogY.tail.rotation.y = Math.sin(lt * 18) * 0.7;
-      const pw = P.group.position.clone().add(V(dx, 0, 0));
-      if (lt < 9.5) { const a = seg(lt, 5, 9.5); camera.position.set(dx + lerp(30, 16, a), lerp(14, 5, a), lerp(40, 24, a)); camera.lookAt(dx + 3, 4, 2); }
-      else if (lt < 13.5) { camera.position.set(dx + 10.5, 2.3, 7.5); camera.lookAt(dx + 7, 1.9, 4); }
-      else if (lt < 17) { camera.position.set(dx + 5.5, 1.8, 12.5); camera.lookAt(dx + 2, 1.5, 9); }
-      else if (lt < 21.5) { camera.position.set(dx - 7.5, 2.4, 13.5); camera.lookAt(dx - 11.5, 0.7, 9.4); }
-      else { camera.position.set(pw.x + 3, 1.6, pw.z + 4); camera.lookAt(pw.x + 0.2, 0.9, pw.z + 0.6); }
-      hudEl.textContent = 'MEMORY         LAUNCH MORNING';
+      if (lt < 9.5) { const a = seg(lt, 5, 9.5); camera.position.set(lerp(46, OX + 16, a), lerp(16, 5, a), lerp(58, OZ + 24, a)); camera.lookAt(lerp(0, OX + 3, a), lerp(14, 3, a), lerp(0, OZ + 2, a)); }
+      else if (lt < 13.5) { camera.position.set(OX + 4.5, 2.2, OZ + 8.6); camera.lookAt(OX + 7, 1.9, OZ + 4); }
+      else if (lt < 17) { camera.position.set(OX + 5.5, 1.8, OZ + 12.5); camera.lookAt(OX + 2, 1.5, OZ + 9); }
+      else if (lt < 21.5) { camera.position.set(OX + 1, 1.9, OZ + 12.5); camera.lookAt(OX + 2.7, 1.0, OZ + 8.3); }
+      else { camera.position.set(OX + 7, 2.2, OZ + 11.5); camera.lookAt(OX + 3.6, 0.9, OZ + 8); }
+      hudEl.textContent = 'MEMORY         JUST BEFORE LAUNCH';
       return;
     }
     // ---- fifty years later ----
@@ -2358,10 +2369,10 @@ function film(dt) {
     hudEl.textContent = hudLines('—', t < BH_OUT ? 'ORBITING' : 'SLINGSHOT!', `BLACK HOLE     ${(dist * 1.2).toFixed(1)} million km\nTIME SLOWS     x${Math.round(1 + 60 / Math.max(0.5, dist - 0.9))}`);
   } else if (t < (ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : FIN) && !eaten) {
     if (!endScene) { endScene = buildEnding(ending.id); endScene.lines.forEach(([a, text]) => events.push({ at: END + a, fn: () => { if (endScene.say) endScene.say(text); else { caption(text, 5); speak(text); } }, done: t > END + a })); endScene.sfx.forEach(([a, s]) => events.push({ at: END + a, fn: () => { if (s === 'pad') padChord([60, 64, 67, 71], 0.18, 2); else if (s === 'deep') padChord([38, 45, 50, 57, 62], 0.3, 3); else if (typeof s === 'function') s(); else SFX[s](); }, done: t > END + a })); }
-    scenery('end');
     const lt = t - END;
+    scenery(endScene.padNow && endScene.padNow(lt) ? 'pad' : 'end');
     R.visible = true; R.scale.setScalar(ending.id === 'aliens' ? 0.25 : ending.id === 'whale' ? 0.35 : 1); rocket.stage1.visible = false;
-    engine = endScene.landing || endScene.landing2 ? (lt < 8.2 ? 0.7 : 0) : 0.35; dull = endScene.landing || endScene.landing2 ? 0.35 : 0.9;
+    engine = endScene.engineAt ? endScene.engineAt(lt) : endScene.landing || endScene.landing2 ? (lt < 8.2 ? 0.7 : 0) : 0.35; dull = endScene.landing || endScene.landing2 ? 0.35 : 0.9;
     flicker(rocket.flame2, ending.id === 'aliens' && lt > 16 ? 0.2 : 0.8, t);
     updateEnding(endScene, lt, dt);
     hudEl.textContent = '';
@@ -2408,7 +2419,7 @@ function replay(id) {
 function begin(forceId) {
   ensureAudio();
   if (window.speechSynthesis) speechSynthesis.cancel();
-  if (endScene) { if (endScene.al) endScene.alParent.remove(endScene.al.g); scene.remove(endScene.g); endScene = null; }
+  if (endScene) { if (endScene.al) endScene.alParent.remove(endScene.al.g); if (endScene.fb) pad.remove(endScene.fb); scene.remove(endScene.g); endScene = null; }
   rocket.astro.group.position.x = 0;
   if (mumObj) { scene.remove(mumObj.g); mumObj = null; }
   if (m2) { scene.remove(m2.g); m2 = null; }
