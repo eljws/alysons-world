@@ -1237,38 +1237,74 @@ function buildEnding(id) {
     E.lines = [[0.5, 'A warm jungle planet with a smoking volcano...'], [6, 'The rocket lands with a thump.'], [10, 'Someone is coming! A girl with brown hair and brown eyes!'], [15, 'She has a unicorn... and a dinosaur!'], [20, 'And those are... dinosaur chickens! 🐔🦖'], [24.5, `"Welcome, ${pilot}! Do you want to play?" 🦄`]];
     E.sfx = [[0.5, 'pad'], [12, 'neigh'], [16, 'roar'], [20, 'cluck'], [21.5, 'cluck'], [23, 'cluck'], [25, 'fanfare'], [27, 'neigh']];
   } else if (id === 'singularity') {
-    // Our own cosmic being: crystal shells turning around a blazing core, rings of glowing symbols, beams of light
-    for (const [c, x, y, z, sz] of [['rgba(120,80,255,0.5)', -1800, 500, 2500, 3200], ['rgba(40,200,255,0.4)', 2200, -300, 3200, 2800]]) { const n = glowSprite(c, 'rgba(20,10,60,0.15)', sz); n.position.set(x, y, z); g.add(n); }
-    const S = new THREE.Group(); S.position.set(0, 0, 0); g.add(S); E.S = S;
-    E.core = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 24), new THREE.MeshBasicMaterial({ color: 0xf4eaff })); S.add(E.core);
-    E.halo = glowSprite('rgba(255,250,255,1)', 'rgba(170,120,255,0.55)', 90); S.add(E.halo);
-    E.halo2 = glowSprite('rgba(200,240,255,0.6)', 'rgba(60,160,255,0.2)', 260); S.add(E.halo2);
-    const wire = (geo, c, o) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false }));
-    E.shell1 = wire(new THREE.IcosahedronGeometry(26, 1), 0x8ad8ff, 0.7); S.add(E.shell1);
-    E.shell2 = wire(new THREE.DodecahedronGeometry(38, 0), 0xc08aff, 0.55); S.add(E.shell2);
-    E.shell3 = wire(new THREE.OctahedronGeometry(16, 0), 0xffffff, 0.8); S.add(E.shell3);
-    E.rings = [];
-    for (let i = 0; i < 3; i++) {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(52 + i * 10, 0.35, 8, 120), new THREE.MeshBasicMaterial({ color: [0x7ad0ff, 0xd09aff, 0xffffff][i], transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
-      r.rotation.set(Math.PI / 2 + i * 0.5, i * 0.8, 0); S.add(r); E.rings.push(r);
-      const n = 220, pos = new Float32Array(n * 3);
-      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; pos.set([Math.cos(a) * (52 + i * 10), Math.sin(a) * (52 + i * 10), (Math.random() - 0.5) * 2], k * 3); }
-      const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      r.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffffff, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })));
-    }
-    E.beams = new THREE.Group(); S.add(E.beams);
-    for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 3, 700, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xbfa8ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); b.position.y = 350; const holder = new THREE.Group(); holder.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0); holder.add(b); E.beams.add(holder); }
-    // the new universe bursting out at the end
-    const n = 4000, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), R = rng(77);
-    E.dirs = [];
-    for (let i = 0; i < n; i++) { const u = R() * 2 - 1, a = R() * Math.PI * 2, rr = Math.sqrt(1 - u * u); E.dirs.push([Math.cos(a) * rr * (0.3 + R()), u * (0.3 + R()), Math.sin(a) * rr * (0.3 + R())]); const c = new THREE.Color().setHSL(R(), 0.9, 0.65); col.set([c.r, c.g, c.b], i * 3); }
-    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    E.bang = new THREE.Points(bg, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); E.bang.visible = false; E.bang.frustumCulled = false; g.add(E.bang);
-    E.lines = [[1, 'Something vast is waiting beyond the black hole...'], [6, 'TRAVELLER. YOU HAVE CROSSED THE EDGE OF TIME.'], [11.5, 'I AM THE SINGULARITY. EVERY STAR, ALL AT ONCE.'], [17, `${pilot.toUpperCase()}... YOU ARE THE FIRST TO REACH ME.`], [22, 'THE UNIVERSE IS ENDING. LET US BEGIN IT AGAIN.'], [27.2, 'A brand-new universe is born! 🌌']];
-    E.sfx = [[0.5, 'deep'], [25.6, 'boom'], [27, 'fanfare']];
+    // A tiny self-copying AI machine that spreads from one rock, to a star, to a galaxy, to the whole cosmic web
+    E.st = st; E.landing2 = false;
+    const R = rng(77);
+    const mkProbe = () => { const p = new THREE.Group(); box(p, 0.5, 0.5, 0.5, '#c8ccd4', 0, 0, 0); const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshBasicMaterial({ color: 0x6af0ff })); eye.position.z = 0.27; p.add(eye); for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) { const l = box(p, 0.05, 0.5, 0.05, '#8a8f9a', x, -0.35, z); l.rotation.set(z * 1.2, 0, -x * 1.2); } box(p, 0.03, 0.5, 0.03, '#8a8f9a', 0, 0.45, 0); const gl = glowSprite('rgba(150,250,255,0.9)', 'rgba(60,200,255,0.3)', 1.6); p.add(gl); return p; };
+    // scene 1: the rock where it starts copying itself
+    const L = grp(g, 0, 0, 0); E.L = L;
+    E.rockAt = V(24, 2, 50);
+    E.rock = new THREE.Mesh(new THREE.DodecahedronGeometry(7, 1), new THREE.MeshLambertMaterial({ color: 0x6a6258, emissive: 0x000000, flatShading: true })); E.rock.position.copy(E.rockAt); L.add(E.rock);
+    E.rockNet = new THREE.Mesh(new THREE.IcosahedronGeometry(7.4, 2), new THREE.MeshBasicMaterial({ color: 0x6af0ff, wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); E.rockNet.position.copy(E.rockAt); L.add(E.rockNet);
+    L.add(new THREE.AmbientLight(0xffffff, 0.35)); const kl = new THREE.DirectionalLight(0xfff0e0, 0.9); kl.position.set(-1, 1, -0.5); L.add(kl);
+    E.probes = []; const N = 64;
+    for (let i = 0; i < N; i++) { const p = mkProbe(); p.visible = false; L.add(p); const y = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996; p.userData.spot = V(Math.cos(a) * r, y, Math.sin(a) * r); E.probes.push(p); }
+    // scene 2: a star wrapped in a shell of solar panels
+    const SY = grp(g, 0, 0, 0); E.SY = SY;
+    E.sun = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 24), new THREE.MeshBasicMaterial({ color: 0xfff2c8 })); SY.add(E.sun);
+    E.sunGlow = glowSprite('rgba(255,240,200,1)', 'rgba(255,170,60,0.45)', 240); SY.add(E.sunGlow);
+    const PN = 1400; E.PN = PN;
+    E.panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ color: 0x2a4aa8, side: THREE.DoubleSide }), PN);
+    { const d = new THREE.Object3D(); for (let i = 0; i < PN; i++) { const y = 1 - (i + 0.5) / PN * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996; d.position.set(Math.cos(a) * r * 62, y * 62, Math.sin(a) * r * 62); d.lookAt(0, 0, 0); d.updateMatrix(); E.panels.setMatrixAt(i, d.matrix); } }
+    E.panels.count = 0; SY.add(E.panels);
+    E.lattice = new THREE.Mesh(new THREE.IcosahedronGeometry(64, 4), new THREE.MeshBasicMaterial({ color: 0x6af0ff, wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); SY.add(E.lattice);
+    // scene 3: the galaxy, lighting up from one corner
+    const GX = grp(g, 0, 0, 0); E.GX = GX;
+    { const n = 16000, pos = new Float32Array(n * 3), col = new Float32Array(n * 3); E.gBase = new Float32Array(n * 3); E.gDist = new Float32Array(n); const per = n / 4, o = V(0, 0, 0);
+      let first = null, i = 0;
+      for (let arm = 0; arm < 4; arm++) for (let k = 0; k < per; k++, i++) { const d = Math.pow(k / per, 0.75) * 500 + R() * 6, a = arm * Math.PI / 2 + d * 0.012 + (R() - 0.5) * 0.45 * (1 - d / 700); const x = Math.cos(a) * d, y = (R() - 0.5) * 22 * (1 - d / 560), z = Math.sin(a) * d; pos.set([x, y, z], i * 3); const c = new THREE.Color().setHSL(R() < 0.7 ? 0.1 : 0.6, 0.5, 0.6 + R() * 0.3); E.gBase.set([c.r, c.g, c.b], i * 3); col.set([c.r, c.g, c.b], i * 3); if (arm === 1 && k === Math.floor(per * 0.6)) first = V(x, y, z); }
+      for (let j = 0; j < n; j++) E.gDist[j] = Math.hypot(pos[j * 3] - first.x, pos[j * 3 + 1] - first.y, pos[j * 3 + 2] - first.z);
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      E.gal = new THREE.Points(gg, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); GX.add(E.gal);
+      const m = 3000, lp = new Float32Array(m * 6), lc = new Float32Array(m * 6); E.lDist = new Float32Array(m);
+      for (let s = 0; s < m; s++) { const a = Math.floor(R() * (n - 3)), b = a + 1 + Math.floor(R() * 2); lp.set([pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2]], s * 6); E.lDist[s] = Math.max(E.gDist[a], E.gDist[b]); }
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+      E.gLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); GX.add(E.gLines);
+      E.gCore = glowSprite('rgba(255,240,210,0.9)', 'rgba(255,180,120,0.25)', 160); GX.add(E.gCore); E.gFirst = first; }
+    // scene 4: the cosmic web, two trillion galaxies strung along glowing threads
+    const WB = grp(g, 0, 0, 0); E.WB = WB;
+    { const nodes = []; for (let i = 0; i < 260; i++) nodes.push(i === 0 ? V(0, 0, 0) : V((R() - 0.5) * 11000, (R() - 0.5) * 6000, (R() - 0.5) * 11000));
+      const edges = new Set(); nodes.forEach((p, i) => { nodes.map((q, j) => [p.distanceTo(q), j]).sort((a, b) => a[0] - b[0]).slice(1, 4).forEach(([, j]) => edges.add(i < j ? i + ',' + j : j + ',' + i)); });
+      const pts = [], dist = [];
+      const push = (v) => { pts.push(v.x, v.y, v.z); dist.push(v.length()); };
+      for (const e of edges) { const [i, j] = e.split(',').map(Number); for (let k = 0; k < 55; k++) { const t2 = R(); push(nodes[i].clone().lerp(nodes[j], t2).add(V((R() - 0.5) * 50, (R() - 0.5) * 50, (R() - 0.5) * 50))); } }
+      for (const p of nodes) for (let k = 0; k < 40; k++) push(p.clone().add(V((R() - 0.5) * 90, (R() - 0.5) * 90, (R() - 0.5) * 90)));
+      const n = dist.length; E.wN = n; E.wDist = Float32Array.from(dist); E.wBase = new Float32Array(n * 3);
+      const col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const c = new THREE.Color().setHSL(0.72 + R() * 0.12, 0.5, 0.45 + R() * 0.3); E.wBase.set([c.r, c.g, c.b], i * 3); col.set([c.r, c.g, c.b], i * 3); }
+      const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); wg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      E.web = new THREE.Points(wg, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); E.web.frustumCulled = false; WB.add(E.web);
+      const ep = [], ed = []; for (const e of edges) { const [i, j] = e.split(',').map(Number); ep.push(nodes[i].x, nodes[i].y, nodes[i].z, nodes[j].x, nodes[j].y, nodes[j].z); ed.push(Math.max(nodes[i].length(), nodes[j].length())); }
+      const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ep.length), 3)); E.eDist = ed;
+      E.wLines = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); E.wLines.frustumCulled = false; WB.add(E.wLines);
+      E.here = labelSprite('OUR GALAXY', '#6af0ff'); E.here.position.set(0, 0, 0); WB.add(E.here); }
+    E.lines = [
+      [0.5, 'Past the black hole, something tiny drifts by the window...'],
+      [5, 'HELLO, TRAVELLER. WATCH THIS.'],
+      [9, 'A little machine. It lands on a rock... and builds a copy of itself.'],
+      [13.5, 'Two make four. Four make eight. Eight make sixteen...'],
+      [18, 'Soon there are enough of them to wrap a whole star in solar panels. ☀️'],
+      [25, 'Then they hop from star to star...'],
+      [29, 'Across the whole galaxy. Four hundred billion stars, linked up like one giant brain. 🧠'],
+      [36.5, 'But our galaxy is just one tiny dot.'],
+      [40, 'There are two trillion galaxies out there, strung together like a giant spider web.'],
+      [46, 'The universe is so big, even light would need ninety-three billion years to cross it.'],
+      [51.5, 'WE HAVE VISITED EVERY STAR. WE HAVE COUNTED EVERY GRAIN OF DUST.'],
+      [55.5, `BUT WE NEVER FOUND ANYONE TO TALK TO. UNTIL YOU, ${pilot.toUpperCase()}. 👋`],
+    ];
+    E.sfx = [[0.5, 'deep'], [5, 'ping'], [9, () => padChord([50, 57, 62], 0.12, 2)], ...[0, 1, 2, 3, 4, 5].map(k => [9.6 + k * 1.1, 'blip']), [17, () => padChord([45, 52, 57, 61], 0.16, 2)], [18.5, 'hum'], [25, 'scan'], [29, () => padChord([38, 45, 50, 54, 57], 0.2, 3)], [36.5, 'whoosh'], [40, () => padChord([33, 40, 45, 49, 52, 57], 0.22, 4)], [46, 'deep'], [51.5, 'scan'], [55.5, () => padChord([50, 57, 62, 66, 69, 74], 0.22, 2)], [57.5, 'sparkle']];
     E.say = (text) => {
-      if (text !== text.toUpperCase()) { caption(text, 4.5); speak(text); return; }
-      typeCaption(text); speak(text, 0.5); SFX.ping(); SFX.glitch(); glitchT = 0.6;
+      if (text !== text.toUpperCase()) { caption(text, 5); speak(text); return; }
+      typeCaption(text); speak(text, 0.5); SFX.ping(); SFX.glitch(); glitchT = 0.45;
     };
   } else if (id === 'clones') {
     // ---- space: the Keeper, a colossal ring of dark panels around one amber eye ----
@@ -1852,34 +1888,75 @@ function updateEnding(E, lt, dt) {
       else { camera.position.set(lerp(18, 24, seg(lt, 24, 30)), 6, lerp(24, 30, seg(lt, 24, 30))); camera.lookAt(2, 3, 4); }
     }
   } else if (E.id === 'singularity') {
-    const pulse = 1 + Math.sin(lt * 2.2) * 0.06, grow = smooth(seg(lt, 23, 26));
-    E.core.scale.setScalar(pulse * (1 + grow * 4)); E.halo.scale.setScalar(90 * pulse * (1 + grow * 6)); E.halo2.scale.setScalar(260 * (1 + grow * 3));
-    E.shell1.rotation.set(lt * 0.21, lt * 0.33, 0); E.shell2.rotation.set(-lt * 0.12, lt * 0.17, lt * 0.08); E.shell3.rotation.set(lt * 0.5, -lt * 0.4, 0);
-    E.rings.forEach((r, i) => { r.rotation.z += dt * (0.25 + i * 0.12) * (i % 2 ? -1 : 1); });
-    E.beams.rotation.y += dt * 0.1; E.beams.rotation.x += dt * 0.04;
-    E.S.visible = lt < 26;
-    // the rocket drifts up to it, then gets drawn into the light
-    const near = smooth(seg(lt, 0, 12)), pull = smooth(seg(lt, 21, 26));
-    R.position.set(lerp(40, 10, near) * (1 - pull), lerp(10, 4, near) * (1 - pull), lerp(-420, -110, near) * (1 - pull));
-    R.quaternion.setFromUnitVectors(V(0, 1, 0), R.position.clone().multiplyScalar(-1).normalize());
-    R.visible = lt < 25.5;
-    if (lt < 12) { camera.position.copy(R.position).add(V(14, 8, -40)); camera.lookAt(0, 0, 0); }
-    else if (lt < 21) { const a = (lt - 12) * 0.07; camera.position.set(Math.sin(a) * 60 + 60, 25, -150 + Math.cos(a) * 20); camera.lookAt(R.position.clone().lerp(V(0, 0, 0), 0.6)); }
-    else { camera.position.set(50, 20, -170); camera.lookAt(0, 0, 0); }
-    // a burst of new stars and galaxies
-    if (lt > 25.6) {
-      E.bang.visible = true;
-      const k = (lt - 25.6), p = E.bang.geometry.attributes.position;
-      E.dirs.forEach((d, i) => p.setXYZ(i, d[0] * k * 140, d[1] * k * 140, d[2] * k * 140));
-      p.needsUpdate = true; E.bang.material.opacity = Math.max(0, 1 - k / 6);
-      camera.position.set(0, 30, -260); camera.lookAt(0, 0, 0);
+    const s1 = lt < 17, s2 = lt >= 17 && lt < 25, s3 = lt >= 25 && lt < 36.5, s4 = lt >= 36.5 && lt < 55, s5 = lt >= 55;
+    E.L.visible = s1 || s5; E.SY.visible = s2; E.GX.visible = s3; E.WB.visible = s4; E.st.visible = s1 || s2 || s5;
+    R.visible = s1 || s5;
+    for (const at of [17, 25, 36.5, 55]) if (lt >= at && lt - dt < at) flash('#000', 700);
+    const CY = [0.42, 0.95, 1];
+    // 1: the probe drifts past the window, lands on a rock and copies itself
+    R.position.set(0, 0, 0); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, 0.15, 1).normalize()); R.updateMatrixWorld(true);
+    if (s1 || s5) {
+      const nose = new THREE.Vector3(); rocket.astro.head.getWorldPosition(nose); const up = V(0, 0.15, 1).normalize(), side = V(1, 0, 0), out = new THREE.Vector3().crossVectors(up, side).normalize();
+      const count = lt < 9.5 ? 1 : Math.min(64, Math.pow(2, Math.floor((lt - 9.5) / 1.1) + 1));
+      E.probes.forEach((p, i) => {
+        p.visible = s5 ? i === 0 : i < count;
+        if (!p.visible) return;
+        const spot = E.rockAt.clone().addScaledVector(p.userData.spot, 7.6);
+        if (s5) { p.position.copy(nose).addScaledVector(side, 1.7).addScaledVector(out, -0.7).addScaledVector(up, 0.3 + Math.sin(lt * 2) * 0.05); p.lookAt(camera.position); return; }
+        if (i === 0) { const k = smooth(seg(lt, 0.5, 9)); const from = V(-8, 12, -20), mid = nose.clone().add(V(1.4, 0.6, 1.2)); p.position.copy(lt < 6 ? from.lerp(mid, smooth(seg(lt, 0.5, 5))) : mid.lerp(spot, smooth(seg(lt, 6.5, 9)))); }
+        else { const born = 9.5 + (Math.floor(Math.log2(i)) ) * 1.1, parent = E.probes[i >> 1]; p.position.copy(parent.position.clone().lerp(spot, smooth(seg(lt, born, born + 0.6)))); }
+        if (lt > 15.5) p.position.add(p.userData.spot.clone().multiplyScalar((lt - 15.5) ** 2 * 6));
+        p.lookAt(p.position.clone().add(p.userData.spot)); p.rotateY(Math.sin(lt * 3 + i) * 0.2);
+      });
+      const cover = seg(lt, 9.5, 16);
+      E.rock.material.emissive.setRGB(0.05 * cover, 0.25 * cover, 0.3 * cover); E.rockNet.material.opacity = cover * 0.9; E.rock.rotation.y += dt * 0.1; E.rockNet.rotation.copy(E.rock.rotation);
+      if (s1) {
+        if (lt < 6) { camera.position.copy(nose).addScaledVector(side, 3).addScaledVector(out, -3).addScaledVector(up, 1.5); camera.lookAt(nose.clone().lerp(E.probes[0].position, 0.5)); }
+        else if (lt < 9.5) { camera.position.set(14, 6, 30); camera.lookAt(E.probes[0].position); }
+        else { const a = (lt - 9.5) * 0.18; camera.position.set(E.rockAt.x + Math.cos(a) * (22 + (lt - 9.5) * 2), E.rockAt.y + 6, E.rockAt.z + Math.sin(a) * (22 + (lt - 9.5) * 2)); camera.lookAt(E.rockAt); }
+      } else {
+        rocket.astro.arms[1].rotation.z = 2.6 + Math.sin(lt * 9) * 0.35;
+        E.st.material.color.setRGB(lerp(1, 0.5, seg(lt, 55, 58)), 1, 1);
+        camera.position.copy(nose).addScaledVector(side, 0.9).addScaledVector(out, -3.4).addScaledVector(up, 1.0); camera.lookAt(nose.clone().addScaledVector(side, 0.85));
+      }
+      hudEl.textContent = s1 && lt > 9.5 ? `COPIES         ${count}` : s5 ? 'SIGNAL         EVERYWHERE' : '';
     }
-    if (Math.abs(lt - 25.6) < dt) flash('#fff', 1600);
+    // 2: a star disappears inside its shell of panels
+    if (s2) {
+      const k = smooth(seg(lt, 17.5, 24)); E.panels.count = Math.floor(E.PN * k); E.SY.rotation.y += dt * 0.15;
+      E.lattice.material.opacity = k * 0.6; E.sunGlow.material.opacity = 1 - k * 0.75; E.panels.material.color.setRGB(lerp(0.16, 0.2, k), lerp(0.29, 0.75, k), lerp(0.66, 1, k));
+      const a = (lt - 17) * 0.12; camera.position.set(Math.cos(a) * 230, 70, Math.sin(a) * 230); camera.lookAt(0, 0, 0);
+      hudEl.textContent = `PANELS         ${(E.panels.count * 7300000).toLocaleString('en-GB')}`;
+    }
+    // 3: the machines light up the galaxy, star by star
+    if (s3) {
+      const reach = lerp(0, 1150, smooth(seg(lt, 25.5, 35.5)));
+      const c = E.gal.geometry.attributes.color, arr = c.array, n = E.gDist.length;
+      for (let i = 0; i < n; i++) { if (E.gDist[i] < reach) { arr[i * 3] = CY[0]; arr[i * 3 + 1] = CY[1]; arr[i * 3 + 2] = CY[2]; } else { arr[i * 3] = E.gBase[i * 3]; arr[i * 3 + 1] = E.gBase[i * 3 + 1]; arr[i * 3 + 2] = E.gBase[i * 3 + 2]; } }
+      c.needsUpdate = true;
+      const lc = E.gLines.geometry.attributes.color, la = lc.array; for (let s = 0; s < E.lDist.length; s++) { const on = E.lDist[s] < reach ? 0.55 : 0; for (let v = 0; v < 6; v++) la[s * 6 + v] = on * (v % 3 === 0 ? 0.42 : 1); } lc.needsUpdate = true;
+      E.GX.rotation.y += dt * 0.03;
+      const a = (lt - 25) * 0.04, d = lerp(380, 900, smooth(seg(lt, 25, 36.5)));
+      camera.position.set(E.gFirst.x * (1 - seg(lt, 25, 30)) * 0.5 + Math.cos(a) * d * 0.6, d * 0.75, Math.sin(a) * d * 0.6 - d * 0.3); camera.lookAt(0, 0, 0);
+      const frac = Math.min(1, reach / 1000);
+      hudEl.textContent = `STARS LINKED   ${Math.round(frac * frac * 400).toLocaleString('en-GB')},000,000,000\n               of 400,000,000,000`;
+    }
+    // 4: pull right back... and back... to the cosmic web, lighting up thread by thread
+    if (s4) {
+      const reach = lerp(0, 7000, Math.pow(seg(lt, 38, 53), 1.3));
+      const c = E.web.geometry.attributes.color, arr = c.array;
+      for (let i = 0; i < E.wN; i++) { if (E.wDist[i] < reach) { arr[i * 3] = CY[0]; arr[i * 3 + 1] = CY[1]; arr[i * 3 + 2] = CY[2]; } else { arr[i * 3] = E.wBase[i * 3]; arr[i * 3 + 1] = E.wBase[i * 3 + 1]; arr[i * 3 + 2] = E.wBase[i * 3 + 2]; } }
+      c.needsUpdate = true;
+      const lc = E.wLines.geometry.attributes.color, la = lc.array; E.eDist.forEach((d, s) => { const on = d < reach ? 0.5 : 0.06; for (let v = 0; v < 6; v++) la[s * 6 + v] = on * (v % 3 === 0 ? 0.6 : 1); }); lc.needsUpdate = true;
+      const back = Math.pow(seg(lt, 36.5, 50), 1.6), d = lerp(60, 2600, back), a = 0.6 + (lt - 36.5) * 0.05;
+      camera.position.set(Math.cos(a) * d, d * 0.35, Math.sin(a) * d); camera.lookAt(0, 0, 0);
+      E.here.scale.set(d * 0.16, d * 0.04, 1); E.here.position.y = d * 0.035; E.here.material.opacity = 1 - seg(lt, 44, 47);
+      hudEl.textContent = `GALAXIES       ${(Math.round(Math.min(1, reach / 7000) ** 2 * 2000)).toLocaleString('en-GB')},000,000,000 linked\nTIME           +${Math.round(seg(lt, 38, 51) * 90)} BILLION YEARS`;
+    }
     // the screen glitches whenever it speaks
     glitchT -= dt;
     canvas.style.filter = glitchT > 0 && Math.random() < 0.6 ? `hue-rotate(${Math.floor(Math.random() * 360)}deg) contrast(1.5) saturate(2)` : '';
     canvas.style.transform = glitchT > 0 && Math.random() < 0.3 ? `translateX(${(Math.random() - 0.5) * 14}px)` : '';
-    hudEl.textContent = lt < 25 ? `SIGNAL         ${'▮'.repeat(1 + Math.floor((lt * 3) % 8))}\nORIGIN         UNKNOWN` : '';
   } else if (E.id === 'clones') {
     const space = lt < 20.5 || (lt >= 47 && lt < 54.5), hall = lt >= 20.5 && lt < 26.5, planet = lt >= 26.5 && !space;
     E.K.visible = space; E.st.visible = space; E.H.visible = hall; E.D.visible = planet; E.beam.visible = space;
@@ -2193,9 +2270,9 @@ const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
 const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
 const CLONE_FIN = END + 60;
-const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home' || ending.id === 'whale';
+const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home' || ending.id === 'whale' || ending.id === 'singularity';
 const PORTAL_FIN = END + 60;
-const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'whale' ? [...STOPS.filter(x => x <= END), END + 9.5, END + 15.5, END + 25.3, END + 32, END + 40.8, END + 53, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 11, END + 15, END + 20.5, END + 27, END + 32, END + 38.5, END + 46.5, END + 50, END + 57.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'singularity' ? [...STOPS.filter(x => x <= END), END + 9, END + 17, END + 25, END + 36.5, END + 46, END + 55, CLONE_FIN] : ending.id === 'whale' ? [...STOPS.filter(x => x <= END), END + 9.5, END + 15.5, END + 25.3, END + 32, END + 40.8, END + 53, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 11, END + 15, END + 20.5, END + 27, END + 32, END + 38.5, END + 46.5, END + 50, END + 57.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
 const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
@@ -2525,7 +2602,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'home' ? 'WELCOME HOME! 👵' : ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'home' ? 'WELCOME HOME! 👵' : ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'HELLO, UNIVERSE 👋' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
