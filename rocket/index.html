@@ -64,6 +64,8 @@
   #pick-list button:hover { background: rgba(159, 240, 200, 0.18); }
   #pick-list button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
   @media (max-width: 520px) { #pick-list { grid-template-columns: 1fr; } }
+  .tick { display: flex; align-items: center; gap: 10px; font: 600 15px var(--body); color: var(--edge); text-transform: none; letter-spacing: 0; cursor: pointer; }
+  .tick input { width: 22px; height: 22px; accent-color: #ffd84a; cursor: pointer; }
   #found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
   #found li.got { color: #9ff0c8; }
   #found button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 6px 10px; width: 100%; text-align: left; cursor: pointer; }
@@ -103,7 +105,8 @@
 <div class="screen" id="pick" hidden>
   <div class="card">
     <h1>Pick an ending</h1>
-    <p>Jump straight to any ending. 🍿</p>
+    <p>Choose how the film ends. 🍿 Untick the box to skip straight to the part after the black hole.</p>
+    <label class="tick"><input type="checkbox" id="pick-whole" checked> Watch the whole film (launch and all)</label>
     <ul id="pick-list"></ul>
     <button type="button" class="again2" id="pick-back">← BACK</button>
   </div>
@@ -1085,25 +1088,12 @@ function buildEnding(id) {
     E.earth = makeEarth(800); E.earth.position.set(0, -900, 900); g.add(E.earth);
     const sun = glowSprite('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)', 700); sun.position.set(-3000, 1500, 4000); g.add(sun);
     E.heat = glowSprite('rgba(255,220,150,1)', 'rgba(255,90,30,0.55)', 9); E.heat.visible = false; g.add(E.heat);
-    // ---- the back garden, where it all started ----
-    const FB = grp(pad, 4, 0, 8); E.fb = FB; FB.visible = false;
-    const D = grp(g, 20000, 0, 0); E.D = D; E.dx = 20000;
-    E.sky = landingWorld(D, 0x5aa8e8, 0xd8ecff, '#5fae4a');
-    const Rn = rng(50);
-    for (let i = 0; i < 50; i++) { const a = Rn() * Math.PI * 2, d = 45 + Rn() * 200, x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 20 && Math.abs(x) < 60) continue; const tr = grp(D, x, 0, z); box(tr, 0.8, 4, 0.8, '#7a5a34', 0, 2, 0); const c = new THREE.Mesh(new THREE.SphereGeometry(2.4 + Rn() * 1.5, 12, 8), lam(['#3f8a34', '#4c9a3a', '#5aa846'][i % 3])); c.position.y = 5.5; tr.add(c); }
-    // the house
-    const H = grp(D, -22, 0, -30); E.H = H;
-    box(H, 18, 9, 11, '#f2e6cc', 0, 4.5, 0);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(12.5, 5, 4), lam('#b8503a')); roof.position.y = 11.5; roof.rotation.y = Math.PI / 4; roof.scale.z = 0.7; H.add(roof);
-    box(H, 2.2, 4, 0.2, '#7a4a2a', 3, 2, 5.6);
-    for (const x of [-5, 7]) for (const y of [2.8, 6.6]) box(H, 2.4, 2, 0.2, '#9fd8ff', x, y, 5.6);
-    box(H, 2.4, 2, 0.2, '#9fd8ff', -1, 6.6, 5.6);
-    E.panels = grp(H, 0, 0, 0); for (const x of [-5, -1.5, 2, 5.5]) { const p = box(E.panels, 3, 0.2, 3.6, '#1f2f6a', x, 11.4, 2.5); p.rotation.x = 0.55; }
-    // fence
-    for (let i = -12; i <= 12; i++) { box(D, 0.3, 1.6, 0.3, '#f4f4f0', i * 3, 0.8, 26); }
-    box(D, 72, 0.25, 0.2, '#f4f4f0', 0, 1.2, 26);
+    // ---- everything happens on the real launch pad: the goodbye, and the landing 50 years later ----
+    const ROOT = grp(pad, 0, 0, 0); E.fb = ROOT; ROOT.visible = false;
+    const FB = grp(ROOT, 4, 0, 8); E.flashG = FB;
+    const D = grp(ROOT, 0, 0, 0); E.D = D; E.dx = 0;
     // picnic table with the dinner plate
-    const T = grp(D, 11, 0, -9);
+    const T = grp(D, 11, 0, -9); E.T = T;
     box(T, 6, 0.3, 2.6, '#a8743e', 0, 1.6, 0); for (const [x, z] of [[-2.6, -1], [2.6, -1], [-2.6, 1], [2.6, 1]]) box(T, 0.3, 1.6, 0.3, '#8a5a2e', x, 0.8, z);
     for (const z of [-2.2, 2.2]) box(T, 6, 0.25, 0.8, '#a8743e', 0, 0.9, z);
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.5, 0.08, 20), lam('#ffffff')); plate.position.set(-1, 1.8, 0); T.add(plate);
@@ -1112,11 +1102,11 @@ function buildEnding(id) {
     E.web = canvasPlane(1.6, 1.2, 128, 96, (x, w, h) => { x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 2; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; x.beginPath(); x.moveTo(w / 2, h / 2); x.lineTo(w / 2 + Math.cos(a) * 70, h / 2 + Math.sin(a) * 60); x.stroke(); } for (let r = 10; r < 60; r += 12) { x.beginPath(); x.ellipse(w / 2, h / 2, r * 1.1, r, 0, 0, Math.PI * 2); x.stroke(); } }, { transparent: true, side: THREE.DoubleSide, depthWrite: false });
     E.web.position.set(-1, 2.3, 0); T.add(E.web);
     // the launch pad, the little tree and the big tree it grows into
-    E.sapling = grp(FB, 0, 0, 0); box(E.sapling, 0.36, 0.3, 0.36, '#c8643a', 0, 0.15, 0); box(E.sapling, 0.06, 0.45, 0.06, '#7a5a34', 0, 0.5, 0); for (let k = 0; k < 3; k++) { const lf = box(E.sapling, 0.28, 0.05, 0.14, '#5ac83a', 0, 0.62 + k * 0.08, 0); lf.rotation.y = k * 1.1; }
-    E.bigTree = grp(D, -12, 0, 10); box(E.bigTree, 2.2, 14, 2.2, '#6a4a2a', 0, 7, 0);
+    E.sapling = grp(FB, 6, 0, -4); box(E.sapling, 0.15, 0.9, 0.15, '#7a5a34', 0, 0.45, 0); for (let k = 0; k < 3; k++) { const lf = box(E.sapling, 0.5, 0.08, 0.25, '#5ac83a', 0, 0.75 + k * 0.12, 0); lf.rotation.y = k * 1.1; }
+    E.bigTree = grp(D, 10, 0, 4); box(E.bigTree, 2.2, 14, 2.2, '#6a4a2a', 0, 7, 0);
     for (const [x, y, z, r] of [[0, 16, 0, 7], [4, 13, 2, 4.5], [-4, 13.5, -1, 5], [1, 19, -2, 4.5], [-2, 12, 4, 4]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), lam('#3f9a3a')); c.position.set(x, y, z); E.bigTree.add(c); }
     // people. The goodbye happens on the real launch pad, so that group lives in the pad scene
-    E.padNow = (lt) => lt >= 5 && lt < 24.5;
+    E.padNow = (lt) => (lt >= 5 && lt < 24.5) || lt >= 32;
     E.engineAt = (lt) => lt < 5 ? 0.35 : lt < 24.5 ? 0 : lt < 32 ? 0.6 : lt < 38.2 ? 0.7 : 0;
     E.P = makeAstronaut(); D.add(E.P.group);
     E.Py = makeAstronaut(); FB.add(E.Py.group);
@@ -1152,11 +1142,11 @@ function buildEnding(id) {
       [5, 'Back to Earth! But first... remember, just before launch?'],
       [9.5, '"Be home in time for dinner! It\'s spaghetti!" 🍝'],
       [13.5, '"Bring me back a moon rock!"'],
-      [17, `${pilot} gave a tiny tree in a pot. "Plant it in the garden. I'll only be gone an hour!" 🌱`],
+      [17, `${pilot} planted a tiny tree, right next to the rocket. "Look after it. I'll only be gone an hour!" 🌱`],
       [21.5, 'And Biscuit the puppy gave a big, slobbery goodbye lick. 🐶'],
       [24.5, 'Then: strapped in, countdown, liftoff... and the black hole, where time runs slow.'],
       [27.5, `Only an hour passed for ${pilot}... but on Earth, FIFTY YEARS went by!`],
-      [33, 'The rocket comes down in the back garden at home... but something looks different.'],
+      [33, 'The rocket comes back down on the very same launch pad... but something looks different.'],
       [37, 'That tiny tree is ENORMOUS! 🌳'],
       [40.5, 'Here comes your best friend, as fast as she can go...'],
       [44, '...which is not very fast. A snail just overtook her. 🐌'],
@@ -1317,52 +1307,70 @@ function buildEnding(id) {
     E.landing2 = true; st.visible = false;
     const D = grp(g, 20000, 0, 0); E.D = D; E.dx = 20000;
     E.sky = landingWorld(D, 0x8aa8c8, 0xf0c890, '#d8b47a');
+    // the sand has a hole in the middle, where the mouth will open; a sand funnel covers it until then
+    const R0 = 45;
+    const gr = D.children.find(o => o.geometry && o.geometry.type === 'PlaneGeometry'); gr.geometry.dispose(); gr.geometry = new THREE.RingGeometry(R0, 3000, 96, 1);
+    E.funnel = new THREE.Mesh(new THREE.ConeGeometry(R0, 1, 64, 1, true), lam('#d2ac72', { side: THREE.DoubleSide })); E.funnel.rotation.x = Math.PI; D.add(E.funnel);
     const R = rng(64);
-    for (let i = 0; i < 90; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(25 + R() * 60, 18, 10), lam(['#d8b47a', '#ccA46a', '#e2c08a'][i % 3])); d.scale.y = 0.16 + R() * 0.08; d.position.set(-300 + R() * 1300, -3, (R() - 0.5) * 900); if (Math.hypot(d.position.x, d.position.z) < 60 || (Math.abs(d.position.z) < 45 + d.geometry.parameters.radius && d.position.x > -80 && d.position.x < 780) || (d.position.x > 760 && d.position.x < 840 && Math.abs(d.position.z) < 50)) continue; D.add(d); }
+    for (let i = 0; i < 90; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(25 + R() * 60, 18, 10), lam(['#d8b47a', '#cca46a', '#e2c08a'][i % 3])); d.scale.y = 0.16 + R() * 0.08; d.position.set(-500 + R() * 1700, -3, (R() - 0.5) * 1100); if (Math.hypot(d.position.x, d.position.z) < 200 + d.geometry.parameters.radius || Math.hypot(d.position.x - 800, d.position.z) < 160) continue; D.add(d); }
     for (const [c, x, y, z, r] of [['#e8e0d0', -900, 700, -2200, 120], ['#c8a0d0', 600, 500, -2400, 70]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); D.add(m); }
-    // the worm: a chain of sandy rings ending in a round mouth of crystal teeth
-    const W = grp(D, 0, -200, 0); E.W = W; E.segs = [];
-    let p = W;
-    for (let i = 0; i < 26; i++) {
-      const sg = grp(p, 0, i ? 4.6 : 0, 0);
-      const r = 5 + Math.min(i, 6) * 0.15;
-      const body = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), lam(i % 2 ? '#b8865a' : '#a87850')); body.scale.y = 0.75; sg.add(body);
-      const ridge = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, 0.5, 6, 20), lam('#7a5434')); ridge.rotation.x = Math.PI / 2; sg.add(ridge);
-      E.segs.push(sg); p = sg;
+    E.ripples = [0, 1, 2, 3].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 64), new THREE.MeshBasicMaterial({ color: 0x9a7444, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.y = 0.15; D.add(r); return r; });
+    // ---- the MOUTH: six enormous petals that bloom up out of the sand, lined with crystal teeth, around a bottomless throat ----
+    const M = grp(D, 0, 0, 0); E.M = M;
+    const toothGeo = new THREE.ConeGeometry(1.6, 9, 6), toothMat = new THREE.MeshLambertMaterial({ color: 0xe8f4ff, emissive: 0x3a5a7a });
+    const shape = new THREE.Shape(); shape.moveTo(-31, 0); shape.lineTo(31, 0); shape.quadraticCurveTo(30, 70, 0, 118); shape.quadraticCurveTo(-30, 70, -31, 0);
+    const petalGeo = new THREE.ExtrudeGeometry(shape, { depth: 5, bevelEnabled: false });
+    const innerShape = new THREE.Shape(); innerShape.moveTo(-27, 2); innerShape.lineTo(27, 2); innerShape.quadraticCurveTo(26, 66, 0, 110); innerShape.quadraticCurveTo(-26, 66, -27, 2);
+    const innerGeo = new THREE.ShapeGeometry(innerShape);
+    E.petals = [];
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2, H = grp(M, Math.cos(a) * R0, 0, Math.sin(a) * R0); H.rotation.y = Math.PI / 2 - a;
+      const K = grp(H, 0, 0, 0);
+      const outer = new THREE.Mesh(petalGeo, lam(i % 2 ? '#b8865a' : '#a87850')); outer.position.z = 0; K.add(outer);
+      for (let r = 1; r < 6; r++) { const rib = box(K, 58 - r * 9, 2.5, 6, '#7a5434', 0, r * 18, 2.5); }
+      const inner = new THREE.Mesh(innerGeo, new THREE.MeshLambertMaterial({ color: 0x8a2a3a, emissive: 0x2a0610, side: THREE.DoubleSide })); inner.position.z = -0.3; K.add(inner);
+      for (let row = 0; row < 6; row++) { const y = 8 + row * 16, w = 26 * (1 - y / 125), n = row < 4 ? 4 : 3; for (let k = 0; k < n; k++) { const tooth = new THREE.Mesh(toothGeo, toothMat); tooth.position.set(n === 1 ? 0 : lerp(-w, w, k / (n - 1)), y, -4); tooth.rotation.x = -Math.PI / 2 + 0.5; K.add(tooth); } }
+      E.petals.push(K);
     }
-    const head = grp(p, 0, 4.8, 0); E.head = head;
-    const hb = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.0, 3, 24), lam('#9a6a44')); hb.position.y = 1.5; head.add(hb);
-    const mouth = new THREE.Mesh(new THREE.CircleGeometry(5.2, 24), new THREE.MeshBasicMaterial({ color: 0x4a1010, side: THREE.DoubleSide })); mouth.rotation.x = -Math.PI / 2; mouth.position.y = 3.05; head.add(mouth);
-    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, tooth = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.6, 6), new THREE.MeshLambertMaterial({ color: 0xe8f4ff, emissive: 0x3a5a7a })); tooth.position.set(Math.cos(a) * 4.4, 3.6, Math.sin(a) * 4.4); tooth.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6); head.add(tooth); }
-    E.flaps = [];
-    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4, f = grp(head, Math.cos(a) * 6, 3, Math.sin(a) * 6); f.rotation.y = -a; box(f, 0.6, 5, 4.6, '#8a5a38', 0, 2.2, 0); E.flaps.push(f); }
-    E.hearts = [0, 1, 2].map(() => { const h = textSprite('♥', 2); h.material.color.set(0xff5a8a); h.visible = false; D.add(h); return h; });
-    // the pilot, and the mound racing under the sand
+    // a ring of teeth around the rim of the throat, and the throat itself
+    for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, tooth = new THREE.Mesh(toothGeo, toothMat); tooth.position.set(Math.cos(a) * (R0 - 3), 1, Math.sin(a) * (R0 - 3)); tooth.lookAt(0, 20, 0); tooth.rotateX(Math.PI / 2); tooth.scale.setScalar(1.4); M.add(tooth); }
+    const throat = new THREE.Mesh(new THREE.CylinderGeometry(R0, R0 * 0.6, 300, 48, 1, true), new THREE.MeshLambertMaterial({ color: 0x5a1422, emissive: 0x1a0408, side: THREE.BackSide })); throat.position.y = -150; M.add(throat);
+    for (let k = 1; k < 6; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(R0 - k * 4, 1.5, 8, 48), new THREE.MeshBasicMaterial({ color: k % 2 ? 0xff7ab0 : 0x7af0ff })); ring.rotation.x = Math.PI / 2; ring.position.y = -k * 22; M.add(ring); }
+    // the body below the head, seen when the worm rises out of the dunes
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 4, R0 + 6, 320, 40, 1, true), lam('#a87850')); body.position.y = -162; M.add(body);
+    for (let k = 0; k < 12; k++) { const rib = new THREE.Mesh(new THREE.TorusGeometry(R0 + 5, 2.4, 8, 48), lam('#7a5434')); rib.rotation.x = Math.PI / 2; rib.position.y = -6 - k * 26; M.add(rib); }
+    E.hearts = [0, 1, 2].map(() => { const h = textSprite('♥', 14); h.material.color.set(0xff5a8a); h.visible = false; D.add(h); return h; });
+    // ---- inside: a long glowing tunnel the rocket tumbles down ----
+    const IN = grp(D, 3000, 0, 0); E.IN = IN;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 1600, 40, 1, true), new THREE.MeshLambertMaterial({ color: 0x6a1a2e, emissive: 0x30060f, side: THREE.BackSide })); tube.position.y = 800; IN.add(tube);
+    for (let y = 20; y < 1600; y += 36) { const rib = new THREE.Mesh(new THREE.TorusGeometry(29, 2.2, 8, 40), new THREE.MeshBasicMaterial({ color: (y / 36) % 3 < 1 ? 0x7af0ff : 0xff6aa8 })); rib.rotation.x = Math.PI / 2; rib.position.y = y; IN.add(rib); }
+    for (let i = 0; i < 70; i++) { const gs = glowSprite('rgba(200,255,255,0.9)', 'rgba(120,220,255,0.3)', 3 + R() * 4); const a = R() * Math.PI * 2; gs.position.set(Math.cos(a) * 26, R() * 1600, Math.sin(a) * 26); IN.add(gs); }
+    // the pilot, for the last scene
     E.P = makeAstronaut(); D.add(E.P.group); E.P.group.visible = false;
-    E.mound = new THREE.Mesh(new THREE.SphereGeometry(10, 18, 10), lam('#c89c64')); E.mound.scale.y = 0.3; E.mound.visible = false; D.add(E.mound);
-    E.prints = [];
     // the crystal oasis, far across the dunes
     const O = grp(D, 800, 0, 0); E.O = O;
     const water = new THREE.Mesh(new THREE.CircleGeometry(15, 40), new THREE.MeshLambertMaterial({ color: 0x3ab0e0, emissive: 0x0a4a6a })); water.rotation.x = -Math.PI / 2; water.position.y = 0.08; O.add(water);
-    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + R() * 0.2, d = 17 + R() * 6, h = 6 + R() * 10; const c = new THREE.Mesh(new THREE.ConeGeometry(1.2 + R(), h, 6), new THREE.MeshLambertMaterial({ color: i % 2 ? 0x7af0ff : 0xff9ae0, emissive: i % 2 ? 0x1a6a7a : 0x7a2a6a })); c.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); c.rotation.z = (R() - 0.5) * 0.4; O.add(c); const gl = glowSprite(i % 2 ? 'rgba(120,240,255,0.7)' : 'rgba(255,150,230,0.7)', 'rgba(0,0,0,0)', h); gl.position.copy(c.position); O.add(gl); }
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + R() * 0.2, d = 17 + R() * 6, h = 6 + R() * 10; const c = new THREE.Mesh(new THREE.ConeGeometry(1.2 + R(), h, 6), new THREE.MeshLambertMaterial({ color: i % 2 ? 0x7af0ff : 0xff9ae0, emissive: i % 2 ? 0x1a5a6a : 0x6a1a5a })); c.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d); O.add(c); }
     for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, tr = grp(O, Math.cos(a) * 12, 0, Math.sin(a) * 12); box(tr, 0.8, 9, 0.8, '#7a5a34', 0, 4.5, 0); for (let k = 0; k < 5; k++) { const lf = box(tr, 5, 0.3, 1.2, '#4c9a3a', 0, 9, 0); lf.rotation.y = k * Math.PI / 5; lf.rotation.z = 0.25; } }
     E.lines = [
       [0.5, 'Mission log. Beyond the black hole, the rocket came down on a planet made of nothing but sand.'],
-      [6, 'Two moons. No water. No wind. Just silence.'],
-      [11, 'I walked for hours. Up one dune, and down the next.'],
-      [15.5, 'Then... the sand began to tremble.'],
-      [19, 'Something huge was moving under the dunes. And it was coming closer.'],
-      [26.5, 'A sandworm. As long as a mountain.'],
-      [30.5, "I thought: this is it. I'm lunch."],
-      [34.5, "But it didn't want to eat me..."],
-      [37.5, 'It wanted a friend.'],
-      [40.5, 'So I climbed on, and we rode across the dunes, faster than any rocket.'],
-      [46, 'Up and over, in and out of the sand, like a dolphin in the sea.'],
-      [50.5, 'It took me to a secret place: a glowing crystal oasis, the only water for a thousand miles.'],
-      [55.5, 'I named him Wiggles. Best. Pet. Ever. 🪱'],
+      [6.5, 'Two moons. No water. No wind. Just silence.'],
+      [11, 'Then... the sand began to tremble.'],
+      [15, 'The dunes all around the ship started to sink... in a perfect circle.'],
+      [20.5, "That wasn't a crater."],
+      [23, 'It was a MOUTH.'],
+      [27, 'Ring after ring of crystal teeth. And my whole ship, right in the middle, like a crumb.'],
+      [32, 'GULP.'],
+      [35, 'The whole ship. Swallowed in one bite.'],
+      [38.5, 'Down, down, down, inside a sandworm as long as a mountain range...'],
+      [43.5, 'Then... a rumble, from somewhere deep inside.'],
+      [47, 'BUUUURP! 🚀'],
+      [50, 'It spat us out, all the way across the desert, to a hidden crystal oasis.'],
+      [54.5, "It didn't want to eat me after all. It just wanted a taste of the rocket."],
+      [57.5, 'I named him Wiggles. Best. Pet. Ever. 🪱'],
     ];
-    E.sfx = [[0.4, () => padChord([50, 57, 62, 65], 0.16, 3)], [15.5, 'rumbleLow'], [19, 'sandRush'], [22.5, 'rumbleLow'], [26, 'wormRoar'], [26, 'boom'], [34.5, () => padChord([57, 61, 64, 69], 0.18, 2)], [36, 'purr'], [40.5, 'sandRush'], [45, 'sandRush'], [50.5, () => padChord([62, 66, 69, 74], 0.18, 2)], [56, 'fanfare']];
-    E.say = (text) => { caption(text, 6); speak(text, 0.8); };
+    E.sfx = [[0.4, () => padChord([50, 57, 62, 65], 0.16, 3)], [11, 'rumbleLow'], [15, 'sandRush'], [18, 'rumbleLow'], [20.5, () => padChord([38, 45, 50, 53], 0.3, 3)], [22.5, 'wormRoar'], [23, 'boom'], [27, 'rumbleLow'], [32, 'wormRoar'], [32.3, 'boom'], [33.6, () => setFade(1)], [35.2, () => setFade(0)], [35.5, 'sandRush'], [38.5, () => padChord([45, 52, 57, 60], 0.22, 4)], [43.5, 'rumbleLow'], [45.5, 'rumbleLow'], [46.8, 'burp'], [47, 'whoosh'], [50.5, () => padChord([62, 66, 69, 74], 0.18, 2)], [54.5, 'purr'], [57.5, 'fanfare']];
+    E.say = (text) => { caption(text, text.length < 20 ? 2.6 : 5.5); speak(text, 0.8); };
   } else if (id === 'portal') {
     // ---- inside the black hole: a tunnel of stretched, swirling light ----
     const c = document.createElement('canvas'); c.width = 64; c.height = 512; const x = c.getContext('2d');
@@ -1620,10 +1628,11 @@ function updateEnding(E, lt, dt) {
     E.earth.userData.globe.rotation.y += dt * 0.02; E.earth.userData.clouds.rotation.y += dt * 0.026;
     E.heat.visible = false; rocket.astro.group.visible = true; rocket.flame2.visible = true;
     // the garden has its own lights; the pad and space use the film's normal ones
-    if (lt >= 32) { hemi.intensity = 0.3; sunLight.intensity = 0.45; } else { hemi.intensity = 0.7; sunLight.intensity = 0.9; }
+    hemi.intensity = 0.7; sunLight.intensity = 0.9;
     const fl = flash, fut = lt >= 32; E.st.visible = space;
-    E.fb.visible = fl;
-    E.friendO.g.visible = E.scooter.visible = E.dogO.d.visible = E.zzz.visible = E.bigTree.visible = E.panels.visible = E.web.visible = E.snail.visible = fut;
+    E.fb.visible = fl || fut; E.flashG.visible = fl;
+    E.friendO.g.visible = E.scooter.visible = E.dogO.d.visible = E.zzz.visible = E.bigTree.visible = E.T.visible = E.snail.visible = E.teeth.visible = fut;
+    if (fut) arm.rotation.y = -1.3;
     P.group.visible = fut && lt >= 38.5;
     if (space) {
       // the trip home, then the plunge through the atmosphere glowing like a meteor
@@ -1635,7 +1644,6 @@ function updateEnding(E, lt, dt) {
       hudEl.textContent = lt > 27.5 ? 'EARTH DATE     +50 YEARS (!)' : '';
       return;
     }
-    E.sky.material.uniforms.top.value.set(0x6ab0f0); E.sky.material.uniforms.bottom.value.set(0xffe2b8);
     if (fl) {
       // just before launch, on the real launch pad at sunset: the whole two-stage rocket, the tower, and the family saying goodbye
       R.position.set(0, 0.8, 0); R.quaternion.identity(); R.rotation.set(0, 0, 0); R.scale.setScalar(1);
@@ -1646,14 +1654,12 @@ function updateEnding(E, lt, dt) {
       Y.group.position.set(4, 0, 6); Y.group.rotation.y = 0.5;
       E.mumY.g.position.set(7, 0, 4); E.mumY.g.rotation.y = -0.9;
       E.friendY.g.position.set(2, 0, 9); E.friendY.g.rotation.y = 0.9;
-      // the potted tree: carried, then handed over to the best friend
-      const give = lt >= 17 && lt < 24.5;
-      if (give) { Y.group.position.set(3.3, 0, 7.6); Y.group.rotation.y = Math.atan2(-1.3, 1.4); }
-      const from = V(3.3 - 0.35, 0.95, 7.6 + 0.4), to = V(2 + 0.35, 0.85, 9 - 0.4), hk = smooth(seg(lt, 18.5, 19.7));
-      E.sapling.position.copy(lt < 17 ? V(3.4, 0.95, 6.4) : from.clone().lerp(to, hk));
-      Y.arms.forEach(a => { a.rotation.x = give && lt < 19.7 ? -1.1 : (lt < 17 ? -0.9 : 0); a.rotation.z = 0; });
-      E.friendY.arms.forEach(a => { a.rotation.x = lt > 19.2 ? -1.1 : 0; });
-      if (lt > 19.7 && lt < 21.5) Y.arms[1].rotation.z = 2.6 + Math.sin(lt * 9) * 0.3;
+      // planting the tiny tree right next to the rocket
+      const plant = lt >= 17 && lt < 21.5;
+      if (lt >= 17) { Y.group.position.set(plant ? 5.2 : 3.3, 0, plant ? -2.9 : 7.6); Y.group.rotation.y = plant ? Math.atan2(0.8, -1.1) : Math.atan2(-1.3, 1.4); }
+      E.sapling.scale.setScalar(lt < 17.8 ? 0.01 : 0.01 + smooth(seg(lt, 17.8, 19.2)) * 1.19);
+      Y.arms.forEach((a, i) => { a.rotation.x = plant && lt < 19.4 ? -1 + Math.sin(lt * 6 + i) * 0.3 : 0; a.rotation.z = 0; });
+      if (lt > 19.6 && lt < 21.5) Y.arms[1].rotation.z = 2.6 + Math.sin(lt * 9) * 0.3;
       E.mumY.arms[1].rotation.z = lt > 9.5 && lt < 13 ? 2.6 + Math.sin(lt * 7) * 0.3 : 0;
       E.friendY.arms[0].rotation.z = lt > 13.5 && lt < 17 ? -2.6 - Math.sin(lt * 8) * 0.3 : 0;
       E.friendY.g.position.y = lt > 13.5 && lt < 17 ? Math.abs(Math.sin(lt * 6)) * 0.3 : 0;
@@ -1663,7 +1669,7 @@ function updateEnding(E, lt, dt) {
       if (lt < 9.5) { const a = seg(lt, 5, 9.5); camera.position.set(lerp(46, OX + 16, a), lerp(16, 5, a), lerp(58, OZ + 24, a)); camera.lookAt(lerp(0, OX + 3, a), lerp(14, 3, a), lerp(0, OZ + 2, a)); }
       else if (lt < 13.5) { camera.position.set(OX + 4.5, 2.2, OZ + 8.6); camera.lookAt(OX + 7, 1.9, OZ + 4); }
       else if (lt < 17) { camera.position.set(OX + 5.5, 1.8, OZ + 12.5); camera.lookAt(OX + 2, 1.5, OZ + 9); }
-      else if (lt < 21.5) { camera.position.set(OX + 1, 1.9, OZ + 12.5); camera.lookAt(OX + 2.7, 1.0, OZ + 8.3); }
+      else if (lt < 21.5) { camera.position.set(OX + 10, 2, OZ + 1); camera.lookAt(OX + 6, 0.8, OZ - 3.6); }
       else { camera.position.set(OX + 7, 2.2, OZ + 11.5); camera.lookAt(OX + 3.6, 0.9, OZ + 8); }
       hudEl.textContent = 'MEMORY         JUST BEFORE LAUNCH';
       return;
@@ -1681,7 +1687,7 @@ function updateEnding(E, lt, dt) {
     if (lt >= 38.5) { const k = smooth(seg(lt, 38.5, 40)); pp = V(lerp(1.6, 3.5, k), 0, lerp(1.6, 4, k)); walk = k > 0 && k < 1; }
     if (lt >= 40) { pp = V(3.5, 0, 4); pyaw = -2.4; }
     if (lt >= 48.5) { const k = smooth(seg(lt, 48.5, 51)); pp = V(lerp(3.5, -1.5, k), 0, lerp(4, -1.2, k)); walk = k > 0 && k < 1; pyaw = walk ? Math.atan2(-5, -5.2) : -2.0; }
-    P.group.position.copy(pp); P.group.rotation.y = lt > 57.5 ? Math.atan2(-13 - pp.x, -9.5 - pp.z) : pyaw;
+    P.group.position.copy(pp); P.group.rotation.y = lt > 57.5 ? Math.atan2(3 - pp.x, -15 - pp.z) : pyaw;
     const sw = walk ? Math.sin(lt * 9) * 0.5 : 0;
     P.arms.forEach((a, i) => { a.rotation.x = (i ? 1 : -1) * sw; a.rotation.z = 0; });
     if (lt > 55.5 && lt < 57.5) { P.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * 2.4; }); }
@@ -1693,7 +1699,7 @@ function updateEnding(E, lt, dt) {
     const step = Math.sin(lt * 5);
     F.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * step * 0.18; });
     F.g.rotation.x = 0.12; F.head.rotation.x = -0.15;
-    if (lt > 57.5) F.g.rotation.y = Math.atan2(-13 - fpos.x, -9.5 - fpos.z);
+    if (lt > 57.5) F.g.rotation.y = Math.atan2(3 - fpos.x, -15 - fpos.z);
     E.zimmer.position.y = fk > 0 && fk < 1 ? Math.max(0, Math.sin(lt * 2.5)) * 0.18 : 0;
     F.arms.forEach(a => { a.rotation.x = -1.0; a.rotation.z = 0; });
     const shout = lt > 54.5 && lt < 56.5;
@@ -1721,13 +1727,13 @@ function updateEnding(E, lt, dt) {
     const fw = fpos.clone().add(V(dx, 0, 0)), pw = pp.clone().add(V(dx, 0, 0));
     if (L < 5) { camera.position.set(dx + 26, 8, 48); camera.lookAt(dx, ry + 10, 0); }
     else if (lt < 37) { camera.position.set(dx + 22, 5, 32); camera.lookAt(dx - 4, 6, 0); }
-    else if (lt < 40.5) { const a = seg(lt, 37, 40.5); camera.position.set(dx - 2, lerp(3, 7, a), 34); camera.lookAt(dx - 12, lerp(14, 8, a), 10); }
+    else if (lt < 40.5) { const a = seg(lt, 37, 40.5); camera.position.set(dx - 8, lerp(3, 7, a), 26); camera.lookAt(dx + 10, lerp(14, 8, a), 4); }
     else if (lt < 44) { camera.position.set(fw.x + 4, 2.2, fw.z + 6); camera.lookAt(fw.x, 1.2, fw.z); }
     else if (lt < 47.5) { camera.position.set(fw.x + 3.6, 0.9, fw.z + 4.4); camera.lookAt(fw.x + 0.6, 0.5, fw.z + 1.2); }
     else if (lt < 51) { camera.position.set(dx + 9, 3, 12); camera.lookAt(S.position.x + dx, 1, S.position.z); }
     else if (lt < 54.5) { camera.position.set(dx + 7, 2.2, -1); camera.lookAt(dx + 0.5, 1.4, -3.2); }
     else if (lt < 57.5) { camera.position.set(dx - 8, 2, 2.3); camera.lookAt(dx - 3, 1.3, -2.7); }
-    else { const a = seg(lt, 57.5, 60); camera.position.set(dx - 13 + a, 3.4 + a * 0.6, -9.5); camera.lookAt(dx - 2.5, 1.3, -2.6); }
+    else { const a = seg(lt, 57.5, 60); camera.position.set(dx + 3 - a, 3.6 + a * 0.6, -15); camera.lookAt(dx - 2, 1.3, -3); }
   } else if (E.landing) {
     // The rocket comes down on its flame, kicks up dust, and the pilot climbs out
     const land = smooth(Math.min(1, lt / 8)), ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
@@ -1875,73 +1881,90 @@ function updateEnding(E, lt, dt) {
       hudEl.textContent = sunrise ? '' : `CLONE          #52\nTASK           FIX DRONES${lt > 41.5 ? '\nNEARBY         #49 (!!)' : ''}`;
     }
   } else if (E.id === 'worm') {
-    const dx = E.dx, P = E.P, W = E.W, D = E.D;
+    const dx = E.dx, P = E.P, M = E.M;
     hemi.intensity = 0.3; sunLight.intensity = 0.45;
-    const sunset = lt >= 40 && lt < 50, oasis = lt >= 50;
-    E.sky.material.uniforms.top.value.set(oasis ? 0x22205a : sunset ? 0x4a3a7a : 0x8aa8c8); E.sky.material.uniforms.bottom.value.set(oasis ? 0xc06a6a : sunset ? 0xff9050 : 0xf0c890);
+    const sunset = lt >= 46.5;
+    E.sky.material.uniforms.top.value.set(sunset ? 0x4a3a7a : 0x8aa8c8); E.sky.material.uniforms.bottom.value.set(sunset ? 0xff9050 : 0xf0c890);
+    // petal angle: 0 = flat under the sand, PI/2 = standing up, ~2.0 = folded shut over the top
+    const setPetals = (th, wob) => E.petals.forEach((K, i) => { K.rotation.x = Math.PI / 2 - th - (wob || 0) * Math.sin(lt * 1.3 + i); });
+    let depth = 0.01, th = -0.35;
+    E.funnel.visible = true; M.visible = true; M.position.set(0, 0, 0); M.rotation.set(0, 0, 0);
+    E.ripples.forEach(r => { r.material.opacity = 0; });
+    E.hearts.forEach(h => { h.visible = false; });
+    P.group.visible = false;
+    let rp = V(0, -10.9, 0), rq = null, flame = 0, inside = false;
     // A: the landing
-    const ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
-    R.position.set(dx, ry, 0); R.quaternion.identity(); R.scale.setScalar(1);
-    flicker(rocket.flame2, lt < 8.2 ? 0.8 : 0, t); rocket.astro.group.visible = lt < 9;
-    if (lt > 7.4 && lt < 9 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, 0xd8b880); }
-    P.group.visible = lt >= 9;
-    let pp = V(4, 0, 4), pyaw = 1.2, walking = false, running = false;
-    // B: walking the dunes, leaving footprints
-    if (lt >= 9 && lt < 18) { const k = seg(lt, 9.5, 18); pp = V(lerp(4, 40, k), 0, lerp(4, -6, k)); walking = k > 0 && k < 1; pyaw = Math.atan2(36, -10); }
-    // C: running from the mound
-    const moundStart = V(-150, 0, -120), moundEnd = V(44, 0, -26);
-    if (lt >= 18 && lt < 26) { const k = seg(lt, 18, 26); pp = V(lerp(40, 70, smooth(k)), 0, lerp(-6, -2, k)); running = lt > 21; walking = true; pyaw = running ? Math.atan2(30, 4) : -2.2; }
-    if (lt >= 26) pp = V(70, 0, -2);
-    E.mound.visible = lt >= 18 && lt < 26.3;
-    if (E.mound.visible) { const k = smooth(seg(lt, 18, 26)); E.mound.position.copy(moundStart.clone().lerp(moundEnd, k)); if (Math.random() < 0.7) puff(E.mound.position.clone().add(V(dx, 2, 0)), V((Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6), 3, 5, 2.5, 0xd8b880); }
-    if (walking && Math.random() < dt * 4) { const fp = box(D, 0.3, 0.05, 0.5, '#9a7a4a', pp.x, 0.03, pp.z); fp.rotation.y = pyaw; E.prints.push(fp); }
-    // D-E: the worm rises, roars, then bows its head
-    const eruptAt = V(44, 0, -26);
-    const flapOpen = lt > 26 && lt < 33.5 ? 1 : 0.15;
-    E.flaps.forEach(f => { f.rotation.z = lerp(f.rotation.z, flapOpen ? -0.9 : -0.1, Math.min(1, dt * 4)); });
-    if (lt >= 26 && lt < 40) {
-      const rise = smooth(seg(lt, 26, 29)), bow = smooth(seg(lt, 34, 37.5));
-      W.position.set(eruptAt.x, lerp(-130, -38, rise) - 32 * bow, eruptAt.z); W.rotation.set(0, Math.atan2(pp.x - eruptAt.x, pp.z - eruptAt.z), 0);
-      E.segs.forEach((sg, i) => { sg.rotation.set((i > 15 ? 1 : 0) * lerp(0.03 + Math.sin(lt * 2 + i * 0.4) * 0.02, 0.3, bow), 0, Math.sin(lt * 1.5 + i * 0.3) * 0.015); });
-      if (lt < 30) { for (let i = 0; i < 3; i++) puff(V(dx + eruptAt.x + (Math.random() - 0.5) * 14, Math.random() * 20, eruptAt.z + (Math.random() - 0.5) * 14), V((Math.random() - 0.5) * 14, 8 + Math.random() * 10, (Math.random() - 0.5) * 14), 5, 8, 3, 0xd8b880); }
-      shake = lt < 31 ? 0.5 : 0;
-      E.hearts.forEach((h, i) => { h.visible = lt > 37 && lt < 40; const hp = new THREE.Vector3(); E.head.getWorldPosition(hp); h.position.copy(hp).sub(V(dx, 0, 0)).add(V(i * 3 - 3, 6 + ((lt * 2 + i) % 3) * 2, 0)); });
+    if (lt < 8) { rp.y = lerp(150, -10.9, 1 - Math.pow(1 - lt / 8, 2)); flame = 0.8; if (lt > 7.4 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, 0xd8b880); } }
+    // B: the tremble, rings rippling out across the sand
+    if (lt >= 11 && lt < 21) { E.ripples.forEach((r, i) => { const k = ((lt - 11) * 0.35 + i / 4) % 1; r.scale.setScalar(10 + k * 160); r.material.opacity = (1 - k) * 0.6; }); shake = 0.08 + seg(lt, 11, 21) * 0.3; }
+    // C: the sand drains away in a funnel, and the ship slides down into the middle
+    if (lt >= 15) depth = lerp(0.01, 26, smooth(seg(lt, 15, 21)));
+    if (lt >= 15 && lt < 22 && Math.random() < 0.9) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 45, 1, Math.sin(a) * 45), V(-Math.cos(a) * 6, -2, -Math.sin(a) * 6), 4, 7, 2, 0xd8b880); }
+    // D: the mouth blooms open all around it
+    if (lt >= 20.5) th = lerp(-0.35, 1.0, smooth(seg(lt, 20.5, 23.5)));
+    if (lt >= 20.5 && lt < 24) { shake = 0.6; for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2, rr = 50 + Math.random() * 100; puff(V(dx + Math.cos(a) * rr, Math.random() * 40, Math.sin(a) * rr), V(Math.cos(a) * 10, 14 + Math.random() * 10, Math.sin(a) * 10), 6, 12, 3, 0xd8b880); } }
+    // E: it snaps shut over the ship (GULP) and sinks back under the dunes
+    if (lt >= 32) th = lerp(1.0, 2.03, smooth(seg(lt, 32, 33.4)));
+    if (lt >= 35 && lt < 38.5) { M.position.y = lerp(0, -170, smooth(seg(lt, 35.2, 38.2))); depth = 26; if (Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 55, 2, Math.sin(a) * 55), V(Math.cos(a) * 8, 10, Math.sin(a) * 8), 6, 10, 2.5, 0xd8b880); } shake = 0.3; }
+    rp.y = lt < 8 ? rp.y : -10.9 - depth * 0.85;
+    setPetals(th, lt > 23.5 && lt < 32 ? 0.05 : 0);
+    // F: inside, tumbling down the glowing tunnel... then shooting back up
+    if (lt >= 38.5 && lt < 46.5) {
+      inside = true; M.visible = false;
+      const down = smooth(seg(lt, 38.5, 45.2)), up = seg(lt, 45.4, 46.5);
+      const y = lt < 45.4 ? lerp(1500, 180, down) : lerp(180, 1600, up * up);
+      rp = V(3000 + Math.sin(lt * 0.9) * 6, y, Math.cos(lt * 0.7) * 6);
+      rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(lt < 45.4 ? lt * 0.6 : 0, lt * 0.3, lt < 45.4 ? Math.sin(lt) * 0.5 : 0));
+      flame = lt >= 45.4 ? 0 : 0;
+      if (lt > 43.5) shake = 0.4;
     }
-    if (lt >= 15.5 && lt < 26) shake = 0.08 + seg(lt, 15.5, 26) * 0.25;
-    // F: riding across the dunes at sunset
-    if (sunset) {
-      const k = lt - 40, base = V(-40 + k * 70, 4, 0);
-      W.position.copy(base); W.rotation.set(Math.PI / 2, 0, 0); W.rotation.order = 'YXZ'; W.rotation.y = Math.PI / 2;
-      E.segs.forEach((sg, i) => { sg.rotation.set(Math.sin(lt * 3 - i * 0.55) * 0.035 - (i === 0 ? 0.0 : 0), 0, 0); });
-      W.updateMatrixWorld(true);
-      const rideSeg = E.segs[20], wp = new THREE.Vector3(); rideSeg.getWorldPosition(wp);
-      pp = wp.sub(V(dx, 0, 0)).add(V(0, 5.6, 0)); pyaw = Math.PI / 2;
-      if (Math.random() < 0.9) puff(V(dx + base.x + 100, 1, (Math.random() - 0.5) * 8), V(-20, 6 + Math.random() * 6, (Math.random() - 0.5) * 10), 3, 6, 2, 0xe0b880);
-      E.hearts.forEach(h => { h.visible = false; });
+    // G: the worm bursts out of the dunes at sunset and BURPS the ship across the desert
+    if (lt >= 46.5 && lt < 50) {
+      E.funnel.visible = false;
+      M.position.set(0, lerp(-170, 120, smooth(seg(lt, 46.5, 47.4))), 0); setPetals(lerp(2.03, 1.25, smooth(seg(lt, 46.6, 47.2))));
+      const k = seg(lt, 46.8, 50), a = V(0, 130, 0), b = V(380, 620, 0), c = V(825, 320, 0);
+      rp = a.clone().multiplyScalar((1 - k) * (1 - k)).add(b.clone().multiplyScalar(2 * k * (1 - k))).add(c.clone().multiplyScalar(k * k));
+      const tan = b.clone().sub(a).multiplyScalar(2 * (1 - k)).add(c.clone().sub(b).multiplyScalar(2 * k)).normalize();
+      rq = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), tan.lerp(V(0, 1, 0), smooth(seg(lt, 49, 50))).normalize());
+      flame = lt > 47.6 ? 0.8 : 0;
+      if (lt < 48) shake = 0.5;
+      if (lt < 47.6 && Math.random() < 0.9) puff(V(dx + (Math.random() - 0.5) * 60, 125 + Math.random() * 20, (Math.random() - 0.5) * 60), V((Math.random() - 0.5) * 20, 30 + Math.random() * 20, (Math.random() - 0.5) * 20), 8, 14, 2.5, 0xe0b880);
     }
-    // G: curled around the oasis
-    if (oasis) {
-      W.rotation.order = 'XYZ'; W.position.set(800 - 2, -2.5, -26); W.rotation.set(Math.PI / 2, 0, 0);
-      E.segs.forEach((sg, i) => { sg.rotation.set(0, 0, i < 24 ? 0.26 : 0.05); });
-      pp = V(800 + 2, 0, 15.5); pyaw = Math.PI;
+    // H: landing by the crystal oasis; the worm pops up beside it, all shy, petals closed like a flower bud
+    if (lt >= 50) {
+      E.funnel.visible = true; depth = 0.01;
+      const k = seg(lt, 50, 54);
+      rp = V(825, lerp(320, -10.9, 1 - Math.pow(1 - k, 2)), 0); flame = lt < 54.2 ? 0.8 : 0;
+      if (lt > 53.4 && lt < 55 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + 825 + Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, 0xd8b880); }
+      M.position.set(800, lerp(-180, -30, smooth(seg(lt, 52, 55))), -130); M.rotation.set(0.28 + Math.sin(lt * 0.8) * 0.04, 0, Math.sin(lt * 0.6) * 0.05);
+      setPetals(lerp(2.03, 1.85, Math.max(0, Math.sin(lt * 1.2)) * seg(lt, 55, 56)));
+      E.hearts.forEach((h, i) => { h.visible = lt > 55; h.position.set(780 + i * 22, 110 + ((lt * 6 + i * 20) % 40), -100); });
+      P.group.visible = lt >= 54.6;
+      const pk = smooth(seg(lt, 54.6, 56.5));
+      P.group.position.set(lerp(827, 822, pk), 0, lerp(2, 9, pk)); P.group.rotation.y = lt > 56.5 ? -2.6 : Math.PI;
+      P.arms.forEach((a, i) => { a.rotation.x = pk > 0 && pk < 1 ? (i ? 1 : -1) * Math.sin(lt * 9) * 0.5 : 0; a.rotation.z = 0; });
+      if (lt > 57.5) P.arms[1].rotation.z = 2.6 + Math.sin(lt * 8) * 0.3;
     }
-    P.group.position.copy(pp); P.group.rotation.y = pyaw;
-    const sw = walking ? Math.sin(lt * (running ? 14 : 8)) * (running ? 0.9 : 0.5) : 0;
-    P.arms.forEach((a, i) => { a.rotation.x = (i ? 1 : -1) * sw; a.rotation.z = 0; });
-    if (sunset || (lt > 55.5)) P.arms[1].rotation.z = 2.6 + Math.sin(lt * 8) * 0.3;
-    P.group.position.y += walking ? Math.abs(sw) * 0.08 : 0;
-    hudEl.textContent = lt < 15.5 ? '' : lt < 26 ? `SEISMIC        ${'▮'.repeat(1 + Math.floor(seg(lt, 15.5, 26) * 10))}` : lt < 34 ? 'LIFEFORM       ENORMOUS' : lt < 40 ? 'LIFEFORM       FRIENDLY ♥' : '';
-    // cameras
-    const wp2 = P.group.position.clone().add(V(dx, 0, 0));
-    if (lt < 8) { camera.position.set(dx + 45, 14, 70); camera.lookAt(dx, ry + 26, 0); }
-    else if (lt < 9.5) { camera.position.set(dx + 30, 8, 44); camera.lookAt(dx, 10, 0); }
-    else if (lt < 15.5) { camera.position.set(wp2.x - 30, 9, wp2.z + 22); camera.lookAt(wp2.x + 8, 2, wp2.z - 4); }
-    else if (lt < 18) { camera.position.set(wp2.x + 4, 1.8, wp2.z + 5); camera.lookAt(wp2.x, 1.4, wp2.z); }
-    else if (lt < 26) { camera.position.set(dx + 20, 45, 70); camera.lookAt(dx + (E.mound.position.x + wp2.x - dx) / 2, 0, (E.mound.position.z + wp2.z) / 2); }
-    else if (lt < 34) { camera.position.set(wp2.x + 22, 3, wp2.z + 26); camera.lookAt(dx + eruptAt.x, 50, eruptAt.z); }
-    else if (lt < 40) { camera.position.set(wp2.x + 34, 8, wp2.z + 40); camera.lookAt(wp2.x - 12, 12, wp2.z - 12); }
-    else if (sunset) { camera.position.set(wp2.x - 12, 16, 44); camera.lookAt(wp2.x + 10, Math.max(2, wp2.y - 2), 0); }
-    else { const a = (lt - 50) * 0.12; camera.position.set(dx + 800 + Math.sin(a) * 52, 18, Math.cos(a) * 52); camera.lookAt(dx + 800, 3, 0); }
+    E.IN.visible = inside;
+    E.funnel.scale.y = depth; E.funnel.position.y = -depth / 2;
+    R.position.set(dx + rp.x, rp.y, rp.z); if (rq) R.quaternion.copy(rq); else R.quaternion.identity(); R.scale.setScalar(1);
+    flicker(rocket.flame2, flame, t); rocket.astro.group.visible = !(lt >= 54.6);
+    hudEl.textContent = lt < 11 ? '' : lt < 20.5 ? `SEISMIC        ${'▮'.repeat(1 + Math.floor(seg(lt, 11, 20.5) * 10))}` : lt < 32 ? 'MOUTH DIAMETER  310 m\nSHIP LENGTH     14 m' : lt < 38.5 ? 'HULL           SWALLOWED' : lt < 46.5 ? `DEPTH          ${Math.max(0, Math.round((1500 - rp.y) * 2))} m` : '';
+    // cameras: the scale of the mouth is the star
+    const C = (x, y, z, lx, ly, lz) => { camera.position.set(dx + x, y, z); camera.lookAt(dx + lx, ly, lz); };
+    if (lt < 8) C(45, 14, 70, 0, rp.y + 26, 0);
+    else if (lt < 11) C(9, 5, 20, 0, 6, 0);
+    else if (lt < 15) C(26, 3, 34, 0, 4, 0);
+    else if (lt < 20.5) { const a = smooth(seg(lt, 15, 20.5)); C(lerp(40, 90, a), lerp(20, 70, a), lerp(60, 110, a), 0, -10, 0); }
+    else if (lt < 23) C(-6, rp.y + 12, 6, 70, 55, 30);
+    else if (lt < 27) { const a = smooth(seg(lt, 23, 27)); C(lerp(30, 230, a), lerp(25, 380, a), lerp(50, 330, a), 0, lerp(30, 0, a), 0); }
+    else if (lt < 32) { const a = 0.75 + (lt - 27) * 0.12; C(Math.cos(a) * 150, 340, Math.sin(a) * 150, 0, -10, 0); }
+    else if (lt < 33.6) C(4, rp.y + 16, 5, 0, 150, 0);
+    else if (lt < 38.5) C(200, 150, 260, 0, 0, 0);
+    else if (inside) { const lk = rp.clone(); camera.position.set(dx + lk.x + 4, lk.y + 34, lk.z + 3); camera.lookAt(dx + lk.x, lk.y - 30, lk.z); }
+    else if (lt < 50) C(-260, 90, 460, 200, 220, 0);
+    else if (lt < 54.6) C(880, 30, 90, 825, Math.max(6, rp.y + 6), 0);
+    else { const a = (lt - 54.6) * 0.1; C(800 + Math.sin(a + 0.4) * 150, 45, Math.cos(a + 0.4) * 150, 805, 30, -50); }
   } else if (E.id === 'portal') {
     const inTunnel = lt < 6;
     E.tunnel.visible = inTunnel; E.B.visible = !inTunnel;
@@ -2087,7 +2110,7 @@ const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROO
 const CLONE_FIN = END + 60;
 const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home';
 const PORTAL_FIN = END + 60;
-const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 11, END + 15, END + 20.5, END + 27, END + 32, END + 38.5, END + 46.5, END + 50, END + 57.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
 const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
@@ -2465,7 +2488,7 @@ document.getElementById('pick-btn').addEventListener('click', () => {
   for (const e of ENDINGS) {
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button'; b.textContent = (found.includes(e.id) ? '✓ ' : '▶ ') + e.name;
-    b.addEventListener('click', () => { pilot = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pilot'; document.getElementById('pick').hidden = true; replay(e.id); });
+    b.addEventListener('click', () => { pilot = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pilot'; document.getElementById('pick').hidden = true; if (document.getElementById('pick-whole').checked) begin(e.id); else replay(e.id); });
     li.appendChild(b); ul.appendChild(li);
   }
   document.getElementById('start').hidden = true; document.getElementById('pick').hidden = false;
