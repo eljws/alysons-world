@@ -1066,10 +1066,89 @@ function buildEnding(id) {
     E.lines = [[0.5, 'The rocket pops out on the other side...'], [6, 'Two suns!'], [11, 'And a planet nobody has ever seen.'], [17, 'Purple forests. Blue seas. Fresh air.'], [23, `You name it Planet ${pilot}! 🌍`]];
     E.sfx = [[0.5, 'pad'], [22, 'fanfare']];
   } else if (id === 'home') {
+    E.landing2 = true; E.st = st;
     E.earth = makeEarth(800); E.earth.position.set(0, -900, 900); g.add(E.earth);
     const sun = glowSprite('rgba(255,250,235,1)', 'rgba(255,220,160,0.35)', 700); sun.position.set(-3000, 1500, 4000); g.add(sun);
-    E.lines = [[0.5, 'The slingshot flings the rocket all the way home.'], [6, 'But near a black hole, time runs slow...'], [12, `Only an hour passed for ${pilot}...`], [17, 'On Earth, 50 years went by!'], [22, 'Your best friend is a grandparent now 👵 and you are still a kid!']];
-    E.sfx = [[0.5, 'pad'], [21, 'fanfare']];
+    E.heat = glowSprite('rgba(255,220,150,1)', 'rgba(255,90,30,0.55)', 9); E.heat.visible = false; g.add(E.heat);
+    // ---- the back garden, where it all started ----
+    const D = grp(g, 20000, 0, 0); E.D = D; E.dx = 20000;
+    E.sky = landingWorld(D, 0x5aa8e8, 0xd8ecff, '#5fae4a');
+    const Rn = rng(50);
+    for (let i = 0; i < 50; i++) { const a = Rn() * Math.PI * 2, d = 45 + Rn() * 200, x = Math.cos(a) * d, z = Math.sin(a) * d; if (z > 20 && Math.abs(x) < 60) continue; const tr = grp(D, x, 0, z); box(tr, 0.8, 4, 0.8, '#7a5a34', 0, 2, 0); const c = new THREE.Mesh(new THREE.SphereGeometry(2.4 + Rn() * 1.5, 12, 8), lam(['#3f8a34', '#4c9a3a', '#5aa846'][i % 3])); c.position.y = 5.5; tr.add(c); }
+    // the house
+    const H = grp(D, -22, 0, -30); E.H = H;
+    box(H, 18, 9, 11, '#f2e6cc', 0, 4.5, 0);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(12.5, 5, 4), lam('#b8503a')); roof.position.y = 11.5; roof.rotation.y = Math.PI / 4; roof.scale.z = 0.7; H.add(roof);
+    box(H, 2.2, 4, 0.2, '#7a4a2a', 3, 2, 5.6);
+    for (const x of [-5, 7]) for (const y of [2.8, 6.6]) box(H, 2.4, 2, 0.2, '#9fd8ff', x, y, 5.6);
+    box(H, 2.4, 2, 0.2, '#9fd8ff', -1, 6.6, 5.6);
+    E.panels = grp(H, 0, 0, 0); for (const x of [-5, -1.5, 2, 5.5]) { const p = box(E.panels, 3, 0.2, 3.6, '#1f2f6a', x, 11.4, 2.5); p.rotation.x = 0.55; }
+    // fence
+    for (let i = -12; i <= 12; i++) { box(D, 0.3, 1.6, 0.3, '#f4f4f0', i * 3, 0.8, 26); }
+    box(D, 72, 0.25, 0.2, '#f4f4f0', 0, 1.2, 26);
+    // picnic table with the dinner plate
+    const T = grp(D, 11, 0, -9);
+    box(T, 6, 0.3, 2.6, '#a8743e', 0, 1.6, 0); for (const [x, z] of [[-2.6, -1], [2.6, -1], [-2.6, 1], [2.6, 1]]) box(T, 0.3, 1.6, 0.3, '#8a5a2e', x, 0.8, z);
+    for (const z of [-2.2, 2.2]) box(T, 6, 0.25, 0.8, '#a8743e', 0, 0.9, z);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.5, 0.08, 20), lam('#ffffff')); plate.position.set(-1, 1.8, 0); T.add(plate);
+    const pasta = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), lam('#f2d27a')); pasta.scale.y = 0.45; pasta.position.set(-1, 1.92, 0); T.add(pasta);
+    const sauce = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), lam('#c8341e')); sauce.scale.y = 0.5; sauce.position.set(-1, 2.05, 0); T.add(sauce);
+    E.web = canvasPlane(1.6, 1.2, 128, 96, (x, w, h) => { x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 2; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; x.beginPath(); x.moveTo(w / 2, h / 2); x.lineTo(w / 2 + Math.cos(a) * 70, h / 2 + Math.sin(a) * 60); x.stroke(); } for (let r = 10; r < 60; r += 12) { x.beginPath(); x.ellipse(w / 2, h / 2, r * 1.1, r, 0, 0, Math.PI * 2); x.stroke(); } }, { transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    E.web.position.set(-1, 2.3, 0); T.add(E.web);
+    // the launch pad, the little tree and the big tree it grows into
+    E.pad = box(D, 8, 0.4, 8, '#9a9aa2', 0, 0.2, 0);
+    E.sapling = grp(D, -12, 0, 10); box(E.sapling, 0.15, 0.9, 0.15, '#7a5a34', 0, 0.45, 0); for (let k = 0; k < 3; k++) { const lf = box(E.sapling, 0.5, 0.08, 0.25, '#5ac83a', 0, 0.75 + k * 0.12, 0); lf.rotation.y = k * 1.1; }
+    E.bigTree = grp(D, -12, 0, 10); box(E.bigTree, 2.2, 14, 2.2, '#6a4a2a', 0, 7, 0);
+    for (const [x, y, z, r] of [[0, 16, 0, 7], [4, 13, 2, 4.5], [-4, 13.5, -1, 5], [1, 19, -2, 4.5], [-2, 12, 4, 4]]) { const c = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), lam('#3f9a3a')); c.position.set(x, y, z); E.bigTree.add(c); }
+    // people
+    E.P = makeAstronaut(); D.add(E.P.group);
+    E.mumY = makeMum(); E.mumY.pack.visible = false; E.mumY.paper.visible = false; D.add(E.mumY.g);
+    E.friendY = makeHuman({ skin: '#f0c49c', hair: '#6b4226', shirt: '#ffb84a', pants: '#3a5ab8', shoe: '#e8463c', eye: '#5a3a22', long: true, bow: '#ff5a8a', scale: 0.85 }); D.add(E.friendY.g);
+    // fifty years later: best friend with white hair, glasses and a zimmer frame
+    E.friendO = makeHuman({ skin: '#f0c49c', hair: '#e8e8ec', shirt: '#9a6ac8', pants: '#5a5a6a', shoe: '#5a3a2a', eye: '#5a3a22', long: true, bow: '#ff5a8a' }); D.add(E.friendO.g);
+    for (const s of [-1, 1]) box(E.friendO.head, 0.16, 0.12, 0.02, '#3a3a44', s * 0.12, 0.26, 0.26);
+    box(E.friendO.head, 0.08, 0.03, 0.02, '#3a3a44', 0, 0.27, 0.26);
+    E.teeth = grp(D, 0, 0, 0); box(E.teeth, 0.26, 0.1, 0.12, '#ffffff', 0, 0.04, 0); box(E.teeth, 0.26, 0.05, 0.12, '#ff8a9a', 0, -0.03, 0); E.teeth.visible = false;
+    const Z = grp(E.friendO.g, 0, 0, 0.75); E.zimmer = Z;
+    for (const [x, z] of [[-0.45, 0.25], [0.45, 0.25], [-0.45, -0.3], [0.45, -0.3]]) { box(Z, 0.07, 1.05, 0.07, '#c8ccd4', x, 0.52, z); box(Z, 0.12, 0.08, 0.12, '#3a3a3a', x, 0.04, z); }
+    box(Z, 0.07, 0.07, 0.62, '#c8ccd4', -0.45, 1.04, -0.03); box(Z, 0.07, 0.07, 0.62, '#c8ccd4', 0.45, 1.04, -0.03); box(Z, 0.97, 0.07, 0.07, '#c8ccd4', 0, 1.04, 0.25);
+    box(Z, 0.12, 0.12, 0.3, '#e85a3a', -0.45, 1.1, -0.15); box(Z, 0.12, 0.12, 0.3, '#e85a3a', 0.45, 1.1, -0.15);
+    // Mum, now a great-granny, on a speedy mobility scooter
+    const S = grp(D, 0, 0, 0); E.scooter = S;
+    box(S, 1.2, 0.35, 2.4, '#e8463c', 0, 0.45, 0); box(S, 0.9, 0.2, 0.9, '#2a2a33', 0, 1.15, -0.4); box(S, 0.9, 0.9, 0.2, '#2a2a33', 0, 1.6, -0.85);
+    box(S, 0.12, 1.2, 0.12, '#888c94', 0, 1.0, 0.95); box(S, 0.9, 0.1, 0.1, '#222', 0, 1.6, 0.95); box(S, 0.8, 0.5, 0.5, '#d8b070', 0, 1.25, 1.25);
+    E.wheels = []; for (const [x, z] of [[-0.62, 0.8], [0.62, 0.8], [-0.62, -0.8], [0.62, -0.8]]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.16, 14), lam('#1a1a1a')); w.rotation.z = Math.PI / 2; w.position.set(x, 0.28, z); S.add(w); E.wheels.push(w); }
+    E.flag = grp(S, 0.45, 1.0, -0.95); box(E.flag, 0.04, 1.8, 0.04, '#ffffff', 0, 0.9, 0); box(E.flag, 0.04, 0.35, 0.5, '#ff8a2a', 0, 1.6, 0.25);
+    E.mumO = makeHuman({ skin: '#f0c49c', hair: '#dcdce2', shirt: '#e85a8a', pants: '#2f4f8f', shoe: '#7a3a2a', eye: '#5a3a22' }); S.add(E.mumO.g);
+    E.mumO.g.position.set(0, 0.55, -0.35); E.mumO.legs.forEach(l => { l.rotation.x = -Math.PI / 2; }); E.mumO.arms.forEach(a => { a.rotation.x = -1.2; });
+    box(E.mumO.head, 0.26, 0.24, 0.26, '#dcdce2', 0, 0.62, -0.18);
+    // Biscuit the dog: a puppy, then a sleepy old dog
+    const mkDog = (old) => { const d = grp(D, 0, 0, 0), c = old ? '#b8946a' : '#c8945a'; box(d, 0.6, 0.5, 1.1, c, 0, 0.55, 0); const hd = grp(d, 0, 0.8, 0.6); box(hd, 0.45, 0.42, 0.45, c, 0, 0, 0); box(hd, 0.22, 0.18, 0.22, old ? '#e8e8e8' : '#a8743e', 0, -0.08, 0.3); box(hd, 0.08, 0.08, 0.02, '#111', 0, -0.02, 0.42); for (const s of [-1, 1]) { box(hd, 0.12, 0.3, 0.06, '#7a4a2a', s * 0.24, 0.05, -0.05); box(hd, 0.07, 0.07, 0.02, '#111', s * 0.1, 0.08, 0.23); } const legs = []; for (const [x, z] of [[-0.2, 0.38], [0.2, 0.38], [-0.2, -0.38], [0.2, -0.38]]) legs.push(box(d, 0.16, 0.36, 0.16, c, x, 0.18, z)); const tail = grp(d, 0, 0.7, -0.55); box(tail, 0.1, 0.1, 0.45, c, 0, 0.1, -0.2); return { d, hd, legs, tail }; };
+    E.dogY = mkDog(false); E.dogO = mkDog(true);
+    E.dogO.d.position.set(8, 0, -5.5); E.dogO.d.rotation.y = -0.6; E.dogO.legs.forEach(l => { l.visible = false; }); E.dogO.d.position.y = -0.3;
+    E.zzz = textSprite('Zzz', 0.8); D.add(E.zzz);
+    E.snail = grp(D, 0, 0, 0); { const b = box(E.snail, 0.25, 0.14, 0.7, '#c8b48a', 0, 0.07, 0); const sh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), lam('#a8643a')); sh.position.set(0, 0.3, -0.08); E.snail.add(sh); const sw = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 6, 14), lam('#7a4422')); sw.position.set(0.24, 0.3, -0.08); sw.rotation.y = Math.PI / 2; E.snail.add(sw); for (const s of [-1, 1]) box(E.snail, 0.03, 0.22, 0.03, '#c8b48a', s * 0.06, 0.2, 0.33); }
+    E.snail.scale.setScalar(0.8);
+    E.lines = [
+      [0.5, 'The slingshot flings the rocket all the way home.'],
+      [5, 'Back to Earth! But first, remember launch morning?'],
+      [9.5, '"Be home in time for dinner! It\'s spaghetti!" 🍝'],
+      [13.5, '"Bring me back a moon rock!"'],
+      [17, `${pilot} planted a tiny tree. "Look after it. I'll only be gone an hour!" 🌱`],
+      [21.5, 'And Biscuit the puppy gave a big, slobbery goodbye lick. 🐶'],
+      [24.5, 'But near a black hole, time runs slow...'],
+      [27.5, `Only an hour passed for ${pilot}... but on Earth, FIFTY YEARS went by!`],
+      [33, 'Home sweet home... but something looks different.'],
+      [37, 'That tiny tree is ENORMOUS! 🌳'],
+      [40.5, 'Here comes your best friend, as fast as she can go...'],
+      [44, '...which is not very fast. A snail just overtook her. 🐌'],
+      [47.5, 'BEEP BEEP! Mum zooms in on a mobility scooter!'],
+      [51, '"You\'re late for dinner! I kept your spaghetti for FIFTY YEARS!"'],
+      [54.5, '"WELCOME HOME!" she shouts, so loud her false teeth fly out! 🦷'],
+      [57.5, 'Your best friend is a grandma now 👵... and you are still a kid!'],
+    ];
+    E.sfx = [[0.5, () => padChord([52, 59, 64, 68], 0.16, 3)], [5, 'shimmer'], [21.5, 'giggle'], [24.5, 'whoosh'], [27.5, 'boom'], [30, 'whoosh'], [37.5, 'ding'], [40.5, 'creak'], [44, 'wahwah'], [47.5, 'honk'], [48.6, 'beep'], [49.2, 'beep'], [52.5, 'snore'], [54.6, 'boing'], [55.6, 'giggle'], [57.5, 'fanfare']];
+    E.say = (text) => { const q = text.startsWith('"'); caption(text, q ? 3.6 : 4.8); speak(text.replace(/"/g, ''), q ? 1.3 : 1); };
   } else if (id === 'baby') {
     E.landing = true; st.visible = false;
     E.sky = landingWorld(g, 0xffb6d9, 0xfff0c8, '#f5c6e0');
@@ -1518,10 +1597,111 @@ function updateEnding(E, lt, dt) {
     E.planet.rotation.y += dt * 0.02;
     camera.position.set(lerp(30, 70, k), lerp(30, 0, k), R.position.z - lerp(40, 90, k)); camera.lookAt(R.position.clone().add(V(0, -20, 60)));
   } else if (E.id === 'home') {
-    const k = smooth(lt / 28);
+    const dx = E.dx, P = E.P, flash = lt >= 5 && lt < 24.5, space = !flash && lt < 32, garden = !space;
+    canvas.style.filter = flash ? 'sepia(0.75) contrast(1.05) brightness(1.05)' : '';
     E.earth.userData.globe.rotation.y += dt * 0.02; E.earth.userData.clouds.rotation.y += dt * 0.026;
-    R.position.set(0, lerp(80, -40, k), lerp(-200, 200, k)); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -0.3, 1).normalize());
-    camera.position.set(40, 30, R.position.z - 60); camera.lookAt(R.position.clone().add(V(0, -30, 80)));
+    E.heat.visible = false; rocket.astro.group.visible = true; rocket.flame2.visible = true;
+    hemi.intensity = garden || flash ? 0.3 : hemi.intensity; if (garden || flash) sunLight.intensity = 0.45;
+    // everyone hidden unless their scene says otherwise
+    const fl = flash, fut = lt >= 32; E.st.visible = space;
+    E.mumY.g.visible = E.friendY.g.visible = E.dogY.d.visible = E.sapling.visible = E.pad.visible = fl;
+    E.friendO.g.visible = E.scooter.visible = E.dogO.d.visible = E.zzz.visible = E.bigTree.visible = E.panels.visible = E.web.visible = E.snail.visible = fut;
+    P.group.visible = fl || (fut && lt >= 38.5);
+    if (space) {
+      // the trip home, then the plunge through the atmosphere glowing like a meteor
+      const k = lt < 5 ? smooth(lt / 10) : smooth(0.5 + seg(lt, 24.5, 32) * 0.5);
+      R.position.set(0, lerp(80, -40, k), lerp(-200, 200, k)); R.quaternion.setFromUnitVectors(V(0, 1, 0), V(0, -0.3, 1).normalize());
+      camera.position.set(40, 30, R.position.z - 60); camera.lookAt(R.position.clone().add(V(0, -30, 80)));
+      if (lt > 27.5) { E.heat.visible = true; E.heat.position.copy(R.position).add(V(0, -1.5, 4)); E.heat.scale.setScalar(8 + Math.sin(lt * 30) * 1.2); shake = 0.25; camera.position.set(R.position.x + 10, R.position.y + 4, R.position.z - 18); camera.lookAt(R.position); }
+      hudEl.textContent = lt > 27.5 ? 'EARTH DATE     +50 YEARS (!)' : '';
+      return;
+    }
+    E.sky.material.uniforms.top.value.set(fut ? 0x6ab0f0 : 0x5aa8e8); E.sky.material.uniforms.bottom.value.set(fut ? 0xffe2b8 : 0xd8ecff);
+    if (fl) {
+      // launch morning: rocket on the pad, family waving
+      R.position.set(dx, -10.5, 0); R.quaternion.identity(); R.scale.setScalar(1); rocket.flame2.visible = false; rocket.astro.group.visible = false;
+      P.group.position.set(4, 0, 6); P.group.rotation.y = 0.5;
+      E.mumY.g.position.set(7, 0, 4); E.mumY.g.rotation.y = -0.9;
+      E.friendY.g.position.set(2, 0, 9); E.friendY.g.rotation.y = 0.9;
+      const plant = lt >= 17 && lt < 21.5;
+      E.sapling.position.set(-12, 0, 10); E.sapling.scale.setScalar(plant ? smooth(seg(lt, 17.5, 19)) * 1.2 + 0.01 : lt >= 21.5 ? 1.2 : 0.01);
+      if (plant) { P.group.position.set(-11.2, 0, 8.6); P.group.rotation.y = -0.52; P.arms.forEach((a, i) => { a.rotation.x = -1 + Math.sin(lt * 6 + i) * 0.3; }); } else P.arms.forEach(a => { a.rotation.x = 0; });
+      P.arms[1].rotation.z = lt > 19.5 && lt < 21.5 ? 2.6 + Math.sin(lt * 9) * 0.3 : 0;
+      E.mumY.arms[1].rotation.z = lt > 9.5 && lt < 13 ? 2.6 + Math.sin(lt * 7) * 0.3 : 0;
+      E.friendY.arms[0].rotation.z = lt > 13.5 && lt < 17 ? -2.6 - Math.sin(lt * 8) * 0.3 : 0;
+      E.friendY.g.position.y = lt > 13.5 && lt < 17 ? Math.abs(Math.sin(lt * 6)) * 0.3 : 0;
+      const lick = lt > 21.5;
+      E.dogY.d.position.set(lick ? 4.4 : 5.5, lick ? Math.abs(Math.sin(lt * 7)) * 0.5 : 0, lick ? 7.1 : 9); E.dogY.d.rotation.y = lick ? -2.6 : -2.2;
+      E.dogY.tail.rotation.y = Math.sin(lt * 18) * 0.7;
+      const pw = P.group.position.clone().add(V(dx, 0, 0));
+      if (lt < 9.5) { const a = seg(lt, 5, 9.5); camera.position.set(dx + lerp(30, 16, a), lerp(14, 5, a), lerp(40, 24, a)); camera.lookAt(dx + 3, 4, 2); }
+      else if (lt < 13.5) { camera.position.set(dx + 10.5, 2.3, 7.5); camera.lookAt(dx + 7, 1.9, 4); }
+      else if (lt < 17) { camera.position.set(dx + 5.5, 1.8, 12.5); camera.lookAt(dx + 2, 1.5, 9); }
+      else if (lt < 21.5) { camera.position.set(dx - 7.5, 2.4, 13.5); camera.lookAt(dx - 11.5, 0.7, 9.4); }
+      else { camera.position.set(pw.x + 3, 1.6, pw.z + 4); camera.lookAt(pw.x + 0.2, 0.9, pw.z + 0.6); }
+      hudEl.textContent = 'MEMORY         LAUNCH MORNING';
+      return;
+    }
+    // ---- fifty years later ----
+    hudEl.textContent = '';
+    const L = lt - 32;
+    const ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, L / 6), 2));
+    R.position.set(dx, ry, 0); R.quaternion.identity(); R.scale.setScalar(1);
+    flicker(rocket.flame2, L < 6.2 ? 0.8 : 0, t); rocket.astro.group.visible = L < 6.5;
+    if (L > 5.4 && L < 7 && Math.random() < 0.8) { const a = Math.random() * Math.PI * 2; puff(V(dx + Math.cos(a) * 2, 0.5, Math.sin(a) * 2), V(Math.cos(a) * 12, 1, Math.sin(a) * 12), 2, 4, 3, 0xc8d8a0); }
+    E.bigTree.scale.setScalar(lt < 37 ? 1 : 1 + Math.sin(seg(lt, 37, 38.2) * Math.PI) * 0.08);
+    // the pilot climbs out and walks over to meet everyone
+    let pp = V(1.6, 0, 1.6), pyaw = 0.7, walk = false;
+    if (lt >= 38.5) { const k = smooth(seg(lt, 38.5, 40)); pp = V(lerp(1.6, 3.5, k), 0, lerp(1.6, 4, k)); walk = k > 0 && k < 1; }
+    if (lt >= 40) { pp = V(3.5, 0, 4); pyaw = -2.4; }
+    if (lt >= 48.5) { const k = smooth(seg(lt, 48.5, 51)); pp = V(lerp(3.5, -1.5, k), 0, lerp(4, -1.2, k)); walk = k > 0 && k < 1; pyaw = walk ? Math.atan2(-5, -5.2) : -2.0; }
+    P.group.position.copy(pp); P.group.rotation.y = lt > 57.5 ? Math.atan2(-13 - pp.x, -9.5 - pp.z) : pyaw;
+    const sw = walk ? Math.sin(lt * 9) * 0.5 : 0;
+    P.arms.forEach((a, i) => { a.rotation.x = (i ? 1 : -1) * sw; a.rotation.z = 0; });
+    if (lt > 55.5 && lt < 57.5) { P.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * 2.4; }); }
+    if (lt > 57.5) P.arms[1].rotation.z = 2.6 + Math.sin(lt * 8) * 0.3;
+    // best friend, shuffling with the zimmer frame (very, very slowly)
+    const fk = seg(lt, 38, 53.5);
+    const fpos = V(lerp(-9, -4.6, fk), 0, lerp(-17, -4.2, fk));
+    const F = E.friendO; F.g.position.copy(fpos); F.g.rotation.y = Math.atan2(4.4, 12.8);
+    const step = Math.sin(lt * 5);
+    F.legs.forEach((l, i) => { l.rotation.x = (i ? 1 : -1) * step * 0.18; });
+    F.g.rotation.x = 0.12; F.head.rotation.x = -0.15;
+    if (lt > 57.5) F.g.rotation.y = Math.atan2(-13 - fpos.x, -9.5 - fpos.z);
+    E.zimmer.position.y = fk > 0 && fk < 1 ? Math.max(0, Math.sin(lt * 2.5)) * 0.18 : 0;
+    F.arms.forEach(a => { a.rotation.x = -1.0; a.rotation.z = 0; });
+    const shout = lt > 54.5 && lt < 56.5;
+    if (shout) { F.arms.forEach((a, i) => { a.rotation.x = -2.8; a.rotation.z = (i ? 1 : -1) * 0.4; }); F.mouth.scale.set(1.2, 4, 1); } else F.mouth.scale.set(1, 1, 1);
+    // the teeth fly out, spin and land with a BOING
+    E.teeth.visible = lt > 54.6;
+    if (E.teeth.visible) { const k = seg(lt, 54.6, 56.2), hp = fpos.clone().add(V(0.1, 1.75, 0.3)), end = V(-0.6, 0.06, -0.4); E.teeth.position.set(lerp(hp.x, end.x, k), lerp(hp.y, end.y, k) + Math.sin(k * Math.PI) * 2.5 + (k >= 1 ? Math.abs(Math.sin(lt * 9)) * 0.25 * Math.max(0, 1 - (lt - 56.2) / 1.5) : 0), lerp(hp.z, end.z, k)); E.teeth.rotation.set(k * 14, k * 6, 0); if (k >= 1) E.teeth.rotation.set(0, 0.6, 0); }
+    // the snail that overtakes her
+    const sk = seg(lt, 41, 49);
+    E.snail.position.set(lerp(-9.6, -3.6, sk), 0, lerp(-18.5, -2.5, sk)); E.snail.rotation.y = Math.atan2(6, 16);
+    // Mum's mobility scooter, flag flapping, zooming in and skidding to a stop
+    const mk = seg(lt, 46.8, 49.4);
+    const S = E.scooter;
+    S.position.set(lerp(-40, 1.5, 1 - Math.pow(1 - mk, 3)), 0, lerp(20, -3.6, 1 - Math.pow(1 - mk, 3))); S.rotation.y = Math.atan2(41.5, -23.6) + (mk > 0.85 && mk < 1 ? Math.sin(lt * 30) * 0.15 : 0);
+    if (mk >= 1) S.rotation.y = 0.4;
+    E.wheels.forEach(w => { w.rotation.x += mk > 0 && mk < 1 ? dt * 30 : 0; });
+    E.flag.rotation.y = Math.sin(lt * 12) * 0.3;
+    if (mk > 0 && mk < 1 && Math.random() < 0.6) puff(S.position.clone().add(V(dx, 0.3, 0)), V((Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3), 0.7, 1.4, 1.5, 0xd8e8c0);
+    E.mumO.arms[1].rotation.x = lt > 51 && lt < 54.5 ? -2.6 + Math.sin(lt * 8) * 0.3 : -1.2;
+    E.mumO.head.rotation.y = lt > 51 && lt < 54.5 ? -0.5 : 0;
+    // old Biscuit snores through the whole thing
+    E.dogO.tail.rotation.y = lt > 56 ? Math.sin(lt * 3) * 0.4 : 0;
+    E.zzz.position.set(8 + Math.sin(lt) * 0.3, 1.6 + ((lt * 0.5) % 1) * 0.8, -5.5); E.zzz.material.opacity = 1 - ((lt * 0.5) % 1);
+    // cameras
+    const fw = fpos.clone().add(V(dx, 0, 0)), pw = pp.clone().add(V(dx, 0, 0));
+    if (L < 5) { camera.position.set(dx + 26, 8, 48); camera.lookAt(dx, ry + 10, 0); }
+    else if (lt < 37) { camera.position.set(dx + 22, 5, 32); camera.lookAt(dx - 4, 6, 0); }
+    else if (lt < 40.5) { const a = seg(lt, 37, 40.5); camera.position.set(dx - 2, lerp(3, 7, a), 34); camera.lookAt(dx - 12, lerp(14, 8, a), 10); }
+    else if (lt < 44) { camera.position.set(fw.x + 4, 2.2, fw.z + 6); camera.lookAt(fw.x, 1.2, fw.z); }
+    else if (lt < 47.5) { camera.position.set(fw.x + 3.6, 0.9, fw.z + 4.4); camera.lookAt(fw.x + 0.6, 0.5, fw.z + 1.2); }
+    else if (lt < 51) { camera.position.set(dx + 9, 3, 12); camera.lookAt(S.position.x + dx, 1, S.position.z); }
+    else if (lt < 54.5) { camera.position.set(dx + 7, 2.2, -1); camera.lookAt(dx + 0.5, 1.4, -3.2); }
+    else if (lt < 57.5) { camera.position.set(dx - 8, 2, 2.3); camera.lookAt(dx - 3, 1.3, -2.7); }
+    else { const a = seg(lt, 57.5, 60); camera.position.set(dx - 13 + a, 3.4 + a * 0.6, -9.5); camera.lookAt(dx - 2.5, 1.3, -2.6); }
   } else if (E.landing) {
     // The rocket comes down on its flame, kicks up dust, and the pilot climbs out
     const land = smooth(Math.min(1, lt / 8)), ry = lerp(150, -10.9, 1 - Math.pow(1 - Math.min(1, lt / 8), 2));
@@ -1879,9 +2059,9 @@ const LIFTOFF = 19, SEP = 30, SPACE = 34, WARP = 46, BH = 50, BH_ORBIT = 58, BH_
 const STOPS = [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, BH_OUT, END, FIN];
 const FIZZ_END = 38, EAT_IN = 66, EAT_GONE = 76, EAT_END = 86, MUM_END = 34, ROOM_T = 30, MUM2_END = 71;
 const CLONE_FIN = END + 60;
-const longEnd = () => ending.id === 'clones' || ending.id === 'worm';
+const longEnd = () => ending.id === 'clones' || ending.id === 'worm' || ending.id === 'home';
 const PORTAL_FIN = END + 60;
-const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
+const stops = () => ending.id === 'portal' ? [...STOPS.filter(x => x <= BH_ORBIT), EAT_IN, EAT_GONE, END, END + 6, END + 16, END + 21, END + 26, END + 31, END + 35, END + 40, END + 44, END + 46, END + 48, END + 50.4, END + 52.6, END + 55.7, PORTAL_FIN] : ending.id === 'home' ? [...STOPS.filter(x => x <= END), END + 5, END + 17, END + 24.5, END + 32, END + 40.5, END + 47.5, END + 54.5, CLONE_FIN] : ending.id === 'worm' ? [...STOPS.filter(x => x <= END), END + 9, END + 15.5, END + 18, END + 26, END + 34, END + 40, END + 46, END + 50, END + 55.5, CLONE_FIN] : ending.id === 'clones' ? [...STOPS.filter(x => x <= END), END + 7.5, END + 14, END + 20.5, END + 26.5, END + 37, END + 41.5, END + 47, END + 52.5, END + 55.5, CLONE_FIN] : ending.id === 'mum2' ? [4, 9, 13, 14.6, 17.5, 23, 26, ROOM_T, 35.5, 40, 44.5, 47, 51, 53.5, 57, 59.5, 64.5, MUM2_END] : ending.id === 'mum' ? [4, 9, 13, 14.6, 17.5, 23, 26, MUM_END] : ending.id === 'fizzle' ? [4, 9, 13, 16.5, LIFTOFF, 23, 28, FIZZ_END] : ending.id === 'eaten' ? [4, 9, 13, LIFTOFF, 24, SPACE, WARP, BH, BH_ORBIT, EAT_IN, 71, EAT_GONE, EAT_END] : STOPS;
 const finT = () => ending.id === 'portal' ? PORTAL_FIN : longEnd() ? CLONE_FIN : ending.id === 'mum2' ? MUM2_END : ending.id === 'mum' ? MUM_END : ending.id === 'fizzle' ? FIZZ_END : ending.id === 'eaten' ? EAT_END : FIN;
 let events = [];
 function makeEvents() {
@@ -2211,7 +2391,7 @@ function finish() {
   state = 'end';
   if (!found.includes(ending.id)) { found.push(ending.id); try { localStorage.setItem('rocket-endings', JSON.stringify(found)); } catch (e) { /* not saved */ } }
   canvas.style.filter = ''; canvas.style.transform = '';
-  document.getElementById('end-title').textContent = ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
+  document.getElementById('end-title').textContent = ending.id === 'home' ? 'WELCOME HOME! 👵' : ending.id === 'portal' ? 'GAME OVER? 🎮' : ending.id === 'worm' ? 'THE END (LOVE, WIGGLES)' : ending.id === 'clones' ? 'THE END... TIMES 100' : ending.id === 'mum2' ? 'SNEAKY!' : ending.id === 'singularity' ? 'THE BEGINNING' : ending.id === 'mum' ? 'GROUNDED!' : ending.id === 'fizzle' ? 'MISSION SCRUBBED' : ending.id === 'eaten' ? 'GULP. THE END.' : 'THE END';
   document.getElementById('end-sub').textContent = `Ending: ${ending.name}. ${found.length < ENDINGS.length ? 'Fly again for a different ending!' : 'You found every ending!'}`;
   drawFound();
   document.getElementById('end').hidden = false; document.getElementById('ctrls').hidden = true;
