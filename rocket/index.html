@@ -76,6 +76,8 @@
   #found button:hover { background: rgba(159, 240, 200, 0.18); }
   #found button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
   .again2 { height: 48px; font: 700 16px var(--pixel); color: var(--ink); background: #2a3150; border: 3px solid #000; border-radius: 3px; cursor: pointer; }
+  .xbtn { height: 48px; font: 700 16px var(--pixel); color: #002a33; background: #6af0ff; border: 3px solid #000; border-radius: 3px; cursor: pointer; box-shadow: inset -4px -4px 0 rgba(0,0,0,.2), inset 4px 4px 0 rgba(255,255,255,.4); }
+  .xbtn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   .again2:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   #oops { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; font-family: var(--pixel); background: #000; }
 </style>
@@ -103,6 +105,7 @@
     </div>
     <button type="submit" class="go">LAUNCH 🚀</button>
     <button type="button" class="again2" id="pick-btn">🎬 PICK AN ENDING</button>
+    <button type="button" class="xbtn" id="explore-start">🛰️ ENDLESS EXPLORE</button>
   </form>
 </div>
 
@@ -2668,6 +2671,7 @@ document.getElementById('pick-btn').addEventListener('click', () => {
   document.getElementById('start').hidden = true; document.getElementById('pick').hidden = false;
 });
 document.getElementById('explore-pick').addEventListener('click', startExplore);
+document.getElementById('explore-start').addEventListener('click', startExplore);
 document.getElementById('explore-end').addEventListener('click', startExplore);
 document.getElementById('explore-exit').addEventListener('click', stopExplore);
 document.getElementById('pick-back').addEventListener('click', () => { document.getElementById('pick').hidden = true; document.getElementById('start').hidden = false; });
