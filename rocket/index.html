@@ -59,6 +59,11 @@
     border: 3px solid #000; border-radius: 3px; cursor: pointer; box-shadow: inset -4px -4px 0 rgba(0,0,0,.2), inset 4px 4px 0 rgba(255,255,255,.4);
   }
   .go:active { transform: translateY(2px); }
+  #pick-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 52vh; overflow-y: auto; }
+  #pick-list button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 8px 10px; width: 100%; text-align: left; cursor: pointer; }
+  #pick-list button:hover { background: rgba(159, 240, 200, 0.18); }
+  #pick-list button:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+  @media (max-width: 520px) { #pick-list { grid-template-columns: 1fr; } }
   #found { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 15px; }
   #found li.got { color: #9ff0c8; }
   #found button { font: 600 15px var(--body); color: #9ff0c8; background: rgba(159, 240, 200, 0.08); border: 2px solid rgba(159, 240, 200, 0.35); border-radius: 3px; padding: 6px 10px; width: 100%; text-align: left; cursor: pointer; }
@@ -91,7 +96,17 @@
       <button type="button" class="btn" id="dice" aria-label="Pick a random name">🎲</button>
     </div>
     <button type="submit" class="go">LAUNCH 🚀</button>
+    <button type="button" class="again2" id="pick-btn">🎬 PICK AN ENDING</button>
   </form>
+</div>
+
+<div class="screen" id="pick" hidden>
+  <div class="card">
+    <h1>Pick an ending</h1>
+    <p>Jump straight to any ending. 🍿</p>
+    <ul id="pick-list"></ul>
+    <button type="button" class="again2" id="pick-back">← BACK</button>
+  </div>
 </div>
 
 <div class="screen" id="end" hidden>
@@ -2444,6 +2459,18 @@ if (!nameIn.value) nameIn.value = NAMES[Math.floor(Math.random() * NAMES.length)
 document.getElementById('dice').addEventListener('click', () => { nameIn.value = NAMES[Math.floor(Math.random() * NAMES.length)]; });
 document.getElementById('start-form').addEventListener('submit', (e) => { e.preventDefault(); pilot = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pilot'; begin(); });
 document.getElementById('again').addEventListener('click', () => begin());
+// Pick an ending: every ending, found or not, straight from the start screen
+document.getElementById('pick-btn').addEventListener('click', () => {
+  const ul = document.getElementById('pick-list'); ul.textContent = '';
+  for (const e of ENDINGS) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.textContent = (found.includes(e.id) ? '✓ ' : '▶ ') + e.name;
+    b.addEventListener('click', () => { pilot = nameIn.value.replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pilot'; document.getElementById('pick').hidden = true; replay(e.id); });
+    li.appendChild(b); ul.appendChild(li);
+  }
+  document.getElementById('start').hidden = true; document.getElementById('pick').hidden = false;
+});
+document.getElementById('pick-back').addEventListener('click', () => { document.getElementById('pick').hidden = true; document.getElementById('start').hidden = false; });
 document.getElementById('replay').addEventListener('click', () => replay(ending.id));
 document.getElementById('skip').addEventListener('click', () => {
   if (state !== 'fly') return;
