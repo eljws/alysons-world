@@ -31,6 +31,38 @@ Large terrain is stored as **spherical harmonics**, the Fourier transform on a s
 
 Fourier changes affect the whole planet, so they suit only big, smooth shapes. Local things (a city, a quarry) are better as **Plans** (local maths shapes) or **Differences**. Using wavelets instead of plain Fourier would be a later improvement for medium-sized areas.
 
+### Changing the formula safely
+
+The formula is not fixed forever. It changes in two controlled ways:
+
+- **Erosion** makes it a pure function of time, `Formula(seed, t)`. Nothing needs saving.
+- **Re-compression** folds a big change that is meant to stay (for example a quarry nobody will fill in) into the formula or a Plan. The differences are then deleted.
+
+So that the visible world never jumps when the formula changes, **differences are absolute values** ("this block is air"), never offsets from the formula ("2 lower than the formula").
+
+- Your edits stay exactly where they are, whatever the formula does underneath.
+- Any difference that has become equal to the new formula is deleted automatically.
+
+Re-compression rule: choose formula values that best fit the current world, then keep only the blocks it gets wrong as differences. Accept the new formula only if the total is smaller.
+
+### Formula granularity: the main dial
+
+There isn't one formula. It's a ladder of levels, each stored only where it isn't zero:
+
+| Level | Covers | Resolution | Form |
+| --- | --- | --- | --- |
+| L0 | Whole planet | About 30 m | Spherical-harmonic wave numbers |
+| L1 | 64 m tiles | About 4 m | Grid of wave numbers per tile |
+| L2 | 8 m tiles | About 0.5 m | Same, finer |
+| L3 | Blocks | 10 cm | Differences (absolute values) |
+
+`World = L0(t) + L1(t) + L2(t) + Plans + Differences`. The number of levels, tile sizes and resolutions are settings.
+
+- **Choosing the level (minimum description length).** When an area is re-compressed, try each level and keep whichever gives the smallest `bytes(coefficients) + bytes(remaining differences)`. Big smooth changes go into coarse levels. Sharp detail stays in L2 or as differences.
+- **Erosion makes things coarser.** Fine levels fade fastest (wave number *l* shrinks by `exp(-k·l(l+1)·t)`). A tile whose numbers fall below a threshold is deleted, so the world gets simpler and cheaper by itself.
+- **Speed.** Each block is computed as a sum over levels, so the results are cached per chunk and the cache is cleared when a level in that area changes.
+- **Game mechanic.** The finest level a civilisation can write is a technology level. Early robots only write L0/L1, so detailed cities stay messy and expensive. Advanced ones write L2, which stores complex cities cheaply. Progress means better compression of the world.
+
 ## 2. Blocks
 
 - **Size: 10 cm** (one tenth of a Minecraft block). That's 1,000 blocks in a cubic metre. 5 cm would be 8 times more blocks to store and draw, so 10 cm is the recommended start. The voxel engine can use any size, so it can be tried later.
