@@ -195,6 +195,36 @@ A Plan is a small tree of maths shapes, built up the way 3D artists combine soli
 
 **Progression.** The player starts with simple shapes (wall, floor, box). New shapes and operations unlock through play: waves, repeats, gyroids, fractals, and finally self-replicating factories. Robots with no player instructions grow their own cities from the singularity's built-in "style" equations, chosen by the planet's seed. Every machine city looks different but follows rules.
 
+## 6b. Building a base: instructing robots, phase by phase
+
+The player builds cities by giving robots **construction orders**, not by placing every block. Robots work like a real building site, in a fixed order. Each phase unlocks with progression, and in any area it only starts once the phase before it is finished there.
+
+| Phase | Unlocked at | Robots do | In the world |
+| --- | --- | --- | --- |
+| 0. Survey | Start | Scan the site, project the blueprint as a hologram | Player places and rotates the blueprint |
+| 1. Mining | Tier 1 | Open a quarry, cut blocks, stack them at a depot | Pit (a Plan) and stockpiles |
+| 2. Infrastructure | Tier 2 | Level the site, lay foundations, power (solar, crystal generator), paths | Flat pad, slabs, power lines |
+| 3. Logistics | Tier 3 | Depots, haul routes, staging areas, hauler robots | Material flowing from mine to site |
+| 4a. Frame | Tier 4 | Columns and beams, bottom-up, supports first | Building skeleton |
+| 4b. Shell | Tier 4 | Floors, walls, roof, windows | The building closes up |
+| 4c. Interior | Tier 5 | Inner walls, stairs, doors | Rooms |
+| 4d. Services | Tier 5 | Lights, power inside | Lights come on |
+| 4e. Furnishing | Tier 5 | Furniture and fittings, last | Finished base |
+
+**One blueprint, in layers.** A building is one equation (section 6). Every part carries a phase tag (frame, shell, interior, services, furnishing). Robots build `Target(phase) − World`, lowest and best-supported first.
+
+**Bill of materials.** For every phase, the blueprint gives the exact block count of each material. It drives how much to mine, how many haulers are needed, and the bottleneck shown to the player ("waiting for 340 glass").
+
+**Jobs open only when ready.** A job becomes available when what it depends on is done (a beam needs its column) and its materials are on site. Real construction order comes out of this naturally. The order panel shows a progress bar per phase and what's blocking it.
+
+**Storage: a construction site is a few counters.** The build order is fixed and deterministic, so the world is "the blueprint with its first *n* jobs of each phase done". Only *n* is stored ("frame: 8,412 of 12,000"), not the blocks. Fast-forwarding is `n += robot rate × time`. A half-built city costs about the same as a finished one: a few hundred bytes.
+
+**How it ties in:**
+- Levelling a site is folded into the coarse formula (re-compression).
+- Quarries are Plans.
+- Abandoned bases run the phases backwards as they decay (furnishing first, frame last) and end as ore hills (section 8b).
+- Admin settings: robot rates per phase, tier unlock levels, and the dependency rules.
+
 ## 7. Robots spreading through the universe
 
 The robot civilisation spreads without anything being simulated:
