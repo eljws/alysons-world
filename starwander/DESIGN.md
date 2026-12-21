@@ -146,7 +146,7 @@ save/
 
 Places that nobody (player or robot) looks after slowly go back to their most compressed state. This keeps the universe's total storage close to the amount of things that are actually maintained.
 
-| Stage (game time, adjustable) | What you see | What's stored |
+| Stage (game time, set in the admin panel) | What you see | What's stored |
 | --- | --- | --- |
 | Maintained | Working city, robots repairing | Plan + small differences |
 | Abandoned (after 7 days) | Lights off, dust, loose blocks fall | + "abandoned since" time |
@@ -160,11 +160,28 @@ Places that nobody (player or robot) looks after slowly go back to their most co
 - **Effects on storage:** a reclaimed city goes from gigabytes to bytes. A fully reclaimed system has its save files deleted and is regenerated from its seed.
 - **Gameplay:** your buildings last while robots maintain them. The spreading robot civilisation leaves ancient machine ruins and ore hills on far planets.
 
+## 8c. Admin panel
+
+For now, every rule's numbers are set by a "system administrator" panel rather than fixed in code. It's a separate Mac window (menu **World › Admin…** or **Cmd+,**), and its settings are saved in `settings.json` next to the save.
+
+| Group | Settings |
+| --- | --- |
+| Time | Game speed (game hours per real minute), pause world time, jump forward by X days (to test) |
+| Abandonment | Time to abandoned, ruin, overgrown and reclaimed; material lifetimes; how much material is lost when it returns to the ground |
+| Erosion | Natural smoothing speed (`k`), how fast loose blocks weather away |
+| Formula granularity | Number of levels; detail and tile size of L0, L1, L2; block size; the threshold for deleting a faded tile |
+| Re-compression | On or off, how often it runs, minimum saving needed before the formula changes |
+| Robots | Work rates, spread speed across the universe, robot technology level (finest formula level they can write) |
+| Storage | Live readout: bytes per level, number of differences, save size, entropy meter |
+
+Changes apply straight away, so their effect can be watched live (for example: set "reclaimed" to 2 minutes and watch a city crumble).
+
 ## 9. Build order
 
-1. **Voxel planet:** the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
-2. **Target vs world:** the entropy meter, little cleaner robots, natural weathering of loose blocks, lazy fast-forward when you return.
-3. **Plans and builders:** the shape-and-operation system, miner, hauler and builder robots, materials conserved.
-4. **Spreading:** robot civilisation arrival times across the universe, beacons, machine cities from style equations.
-5. **Progression:** unlocking shapes and operations, factories, and the player designing cities.
-6. **Later:** how robots and living creatures affect each other.
+1. **Admin panel + settings file** (empty groups fill in as features arrive).
+2. **Voxel planet:** the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
+3. **Target vs world:** the entropy meter, little cleaner robots, natural weathering of loose blocks, lazy fast-forward when you return.
+4. **Plans and builders:** the shape-and-operation system, miner, hauler and builder robots, materials conserved.
+5. **Spreading:** robot civilisation arrival times across the universe, beacons, machine cities from style equations.
+6. **Progression:** unlocking shapes and operations, factories, and the player designing cities.
+7. **Later:** how robots and living creatures affect each other.
