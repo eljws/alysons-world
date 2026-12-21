@@ -1,0 +1,120 @@
+# Starwander: block world design
+
+How to make planets out of small blocks that can be changed, cleaned up by robots, worn down by weather and built into cities, while the universe stays endless, loads without lag and remembers everything.
+
+## 1. The core idea: world = formula + differences
+
+Every place in the universe is described in three layers:
+
+```
+World(x) = Formula(x)  +  Plans(x)  +  Differences(x)
+           (free)         (tiny)        (only where things changed)
+```
+
+| Layer | What it is | Size on disk |
+| --- | --- | --- |
+| **Formula** (the "compressed state") | The planet's natural shape, computed from its seed: big shapes from a short list of wave numbers (Fourier-style), fine detail from noise | Seed plus about 17 KB per planet |
+| **Plans** | Things robots or the player have decided should exist: a city, a road, a factory. Stored as maths (shapes and equations), not blocks | A few bytes to a few KB each |
+| **Differences** | Every block where the real world is not what Formula + Plans say: a hole you dug, a dropped block, half-built walls | About 3 bytes per changed block, stored as-is (uncompressed meaning: one record per block) |
+
+The **target** is Formula + Plans, the tidy state the world "wants" to be in. The **differences** are the mess. The whole game mechanic follows from that:
+
+- **Robots clean.** Each robot job takes one difference away: it mines a block that shouldn't be there, or fills a hole with material it carries. When a chunk has no differences left, its record is deleted. The world has literally compressed itself back into the formula.
+- **Storage equals mess.** The size of the save file is a measure of how disordered the world is. The game can show it as a "tidiness" or "entropy" meter. Building a city costs almost nothing to store once it's finished (it's an equation). Only half-finished building sites and wild digging cost space.
+
+### Why Fourier for the big shapes
+
+Large terrain is stored as **spherical harmonics**, the Fourier transform on a sphere: about 64 × 64 ≈ 4,000 numbers per planet.
+
+- **Erosion is nearly free.** Smoothing terrain over time is the heat equation, and in this form it has an exact answer: each wave number shrinks by `exp(-k · l(l+1) · time)`. To erode a planet for 10,000 years, multiply 4,000 numbers. There's nothing to simulate.
+- **Big changes go back into the formula.** When robots flatten a whole valley, the change can be folded back into the wave numbers and the differences deleted. That is the "re-compression".
+
+Fourier changes affect the whole planet, so they suit only big, smooth shapes. Local things (a city, a quarry) are better as **Plans** (local maths shapes) or **Differences**. Using wavelets instead of plain Fourier would be a later improvement for medium-sized areas.
+
+## 2. Blocks
+
+- **Size: 10 cm** (one tenth of a Minecraft block). That's 1,000 blocks in a cubic metre. 5 cm would be 8 times more blocks to store and draw, so 10 cm is the recommended start. The voxel engine can use any size, so it can be tried later.
+- **Chunks** are 32 × 32 × 32 blocks (3.2 m cubes), grouped into **regions** of 16³ chunks for saving.
+- **Block id:** 1 byte for the material (rock, soil, sand, ice, ore, crystal, metal, glass, and so on), plus optional extra bits.
+- **The planet becomes 3D.** Today Starwander's terrain is a height map. For blocks it becomes a **density function** `d(x)` (solid where d > 0), which also allows caves and overhangs. Materials come from a second function `material(x)`: depth, height, slope, ore veins.
+- **Tools:** at 10 cm, mining one block at a time would be tedious. The player's tool removes a ball of blocks (5 to 30 cm), and robots do the bulk work.
+
+## 3. Drawing without lag
+
+| Distance | How it's drawn |
+| --- | --- |
+| 0–40 m | Real 10 cm blocks: chunk meshes built on background threads, merging block faces into big rectangles |
+| 40–300 m | Coarser blocks (20, 40, 80 cm), built from the same functions: nested rings of detail around the player |
+| Beyond that | The smooth planet mesh Starwander already has, computed straight from the formula |
+
+- Chunks without differences are computed from the formula, so nothing is read from disk.
+- Chunks with differences read about 3 bytes per change: also fast.
+- Meshing runs on all CPU cores. Only finished meshes are handed to the renderer, a few per frame, so frames never stall. This is the same trick the game already uses for its plant chunks.
+
+## 4. Time without simulating everything ("lazy time")
+
+An endless universe can't be simulated everywhere at once. The rule is: **simulate in detail only near the player, and work everything else out from the clock when you arrive.**
+
+- Every chunk and planet stores **when it was last looked at**.
+- When the player arrives, the game **fast-forwards** in one step:
+  - Erosion: the exact formula above (wave numbers shrink).
+  - Robots: a robot team has a work rate (blocks per hour). After a gap of Δt, the next `rate × Δt` jobs from its job list are done in one go, in the same order they would have happened.
+  - Weather on loose blocks: dropped or loose blocks slowly settle and disappear. Each difference gets a "half-life" depending on its material, so whether a block survives is a pure function of its age.
+- Near the player, the same rules run live, with visible robots carrying blocks. Far away they're just counters. It's one system with two levels of detail.
+
+**Determinism matters.** Everything (jobs, erosion, robot spreading) must come out identical whether it was simulated live or fast-forwarded. Every random choice comes from `hash(seed, place, time step)` and never from a live random generator. Each save stores which **generator version** made it, so improving the terrain code later doesn't scramble old worlds.
+
+## 5. Robots
+
+| Robot | Job |
+| --- | --- |
+| **Cleaner** | Removes differences: mines extra blocks, fills holes (shrinks the save file) |
+| **Miner** | Takes resources out of the formula ground (this creates differences, so it must be planned: a mine is a Plan with a hole in it) |
+| **Hauler** | Carries blocks between mines, depots and building sites. Comes in sizes (tiny drone up to a big crawler) |
+| **Builder** | Builds Plans bottom-up: it fills `Target − World`, lowest blocks first, so things are always supported |
+| **Seeder** | Builds a beacon and robot factory on a new planet (spreading) |
+
+**Jobs come from comparing target and world.** The job list for an area is `Target(x) ≠ World(x)`, sorted by priority (supports first, then closest to a depot). It's never stored, just recomputed for a chunk. A robot "claims" a job, travels, works and finishes. Materials are conserved: what a builder places must have been mined and hauled.
+
+## 6. Cities made of equations
+
+A Plan is a small tree of maths shapes, built up the way 3D artists combine solids:
+
+- **Shapes:** box, cylinder, sphere, plane, wave `y = a·sin(bx)·cos(cz)`, gyroid (a natural honeycomb-like surface), spiral, fractal tower.
+- **Operations:** join, cut away, repeat in a grid, twist, mirror, scale with height.
+- **Example:** "a ring of 12 towers, each one a twisted box whose height follows a sine wave" takes a few dozen bytes, yet it's millions of blocks once built.
+
+**Progression.** The player starts with simple shapes (wall, floor, box). New shapes and operations unlock through play: waves, repeats, gyroids, fractals, and finally self-replicating factories. Robots with no player instructions grow their own cities from the singularity's built-in "style" equations, chosen by the planet's seed. Every machine city looks different but follows rules.
+
+## 7. Robots spreading through the universe
+
+The robot civilisation spreads without anything being simulated:
+
+- There is an **origin** star system with a start time. The robots reach any other system at `arrival = origin time + distance / spread speed + hash jitter`, which can be calculated for any star among infinitely many.
+- How far a system has got depends on `now − arrival`: a beacon first, then a factory, then a town, then a city.
+- **Invitation:** the player can build a beacon to call the robots. That adds a new origin, so the save stores a short list of origins (a few bytes each).
+- **No robots:** planets without robots only get the slow natural changes: erosion, loose blocks settling.
+
+## 8. Saving (persistent and endless)
+
+```
+save/
+  universe.json            galaxy seed, generator version, robot origins, player
+  systems/<id>/<planet>/
+    planet.json            wave numbers (if changed), last visit time, plans list
+    regions/r_x_y_z.bin    differences for 16³ chunks, compressed with LZFSE
+```
+
+- A region file only exists where something changed. An untouched planet costs 0 bytes. A visited one costs kilobytes.
+- Inside a region, each chunk stores a list of `(block index: 2 bytes, material: 1 byte)`, or a full chunk when that's smaller. It's compressed with Apple's built-in LZFSE.
+- Saving happens on a background thread, a little at a time: write to a new file, then swap it in, so a crash never corrupts the save.
+- Loading only reads what's near the player, while flying down to a planet. That hides the loading.
+
+## 9. Build order
+
+1. **Voxel planet:** the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
+2. **Target vs world:** the entropy meter, little cleaner robots, natural weathering of loose blocks, lazy fast-forward when you return.
+3. **Plans and builders:** the shape-and-operation system, miner, hauler and builder robots, materials conserved.
+4. **Spreading:** robot civilisation arrival times across the universe, beacons, machine cities from style equations.
+5. **Progression:** unlocking shapes and operations, factories, and the player designing cities.
+6. **Later:** how robots and living creatures affect each other.
