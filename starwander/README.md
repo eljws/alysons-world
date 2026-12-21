@@ -31,3 +31,17 @@ Needs macOS 14 or newer and Xcode (or the Swift command line tools).
 | **E** get in your ship | **J** warp to a new star (uses 1 💎) |
 
 **Esc** pauses and frees the mouse, and **Cmd+Q** quits.
+
+### 🎮 PS4 controller (DualShock 4)
+
+Pair it in System Settings › Bluetooth (hold **PS + Share** until the light flashes), or plug it in with USB. The game picks it up automatically, even mid-game. It uses Apple's GameController framework, the same approach as the `ps4` DualShock project.
+
+| On foot | In the ship |
+| --- | --- |
+| **Left stick** walk, **right stick** look | **Left stick** steer, **right stick** roll |
+| **✕** jump / jetpack, **R1** or **L3** run | **R2** faster, **L2** slower, **R1** boost |
+| **R2** mine | **○** land |
+| **□** discover, **△** scan | **△** warp |
+| **○** get in your ship | |
+
+**OPTIONS** pauses, and **✕** starts or carries on. The controller rumbles when you mine, find crystals, land, bump or warp. The light bar glows the colour of the sky you're under, orange while mining, and flashes during a warp.

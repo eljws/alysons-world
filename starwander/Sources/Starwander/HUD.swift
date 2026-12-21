@@ -77,7 +77,7 @@ final class HUD {
     func showTitle(paused: Bool) {
         title.isHidden = false
         titleText.text = paused ? "PAUSED" : "STARWANDER"
-        titleSub.text = paused ? "Click to keep exploring" : "A whole universe to explore — click to start!"
+        titleSub.text = paused ? "Click or press ✕ to keep exploring" : "A whole universe to explore — click or press ✕ to start!"
         titleHelp.text = """
         ON FOOT:  WASD walk · Mouse look · Shift run · Space jump / jetpack
         Hold Click mine rocks, pods and 💎 star crystals · F discover creatures · C scan
@@ -85,6 +85,9 @@ final class HUD {
 
         IN THE SHIP:  Mouse steer · W / S faster / slower · A / D roll · Shift boost
         E land · J warp to a new star system (uses 1 💎)
+
+        🎮 PS4 CONTROLLER:  L-stick move/steer · R-stick look/roll · ✕ jump · R2 mine / faster · L2 slower
+        R1 run / boost · □ discover · △ scan / warp · ○ ship / land · OPTIONS pause
 
         Esc pause · Cmd+Q quit
         """

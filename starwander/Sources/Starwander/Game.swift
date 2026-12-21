@@ -19,6 +19,10 @@ final class Input {
     func clear() { lock.lock(); keys.removeAll(); pressed.removeAll(); mdx = 0; mdy = 0; lmb = false; lock.unlock() }
 
     struct Snap { var keys: Set<UInt16>; var pressed: Set<UInt16>; var mdx: Float; var mdy: Float; var lmb: Bool; var shift: Bool
+        // controller sticks: move (left), look (right), throttle (R2 - L2)
+        var move = SIMD2<Float>(0, 0)
+        var look = SIMD2<Float>(0, 0)
+        var throttle: Float = 0
         func down(_ k: UInt16) -> Bool { keys.contains(k) }
         func hit(_ k: UInt16) -> Bool { pressed.contains(k) }
     }
@@ -127,6 +131,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     let hud = HUD()
     let audio = Audio()
     let input = Input()
+    let pad = Pad()
+    var padUsed: Float = 0
     let camNode = SCNNode()
     var tool = SCNNode()
     var toolTip = SCNNode()
@@ -336,6 +342,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         audio.musicRoot = sys.spec.musicRoot
         if env["SW_SHOT"] == nil { audio.start() }
         if env["SW_SHOT"] != nil { beginPlay() }
+        pad.onConnect = { [weak self] name in
+            self?.runOnRender {
+                self?.hud.showCard("🎮 \(name.uppercased()) CONNECTED", "Left stick move · Right stick look · ✕ jump · R2 mine\n□ discover · △ scan / warp · ○ ship / land · OPTIONS pause", time: 6)
+                self?.pad.rumble(0.6, 0.25)
+            }
+        }
+        pad.onDisconnect = { [weak self] in self?.runOnRender { self?.hud.showCard("🎮 Controller disconnected", "Keyboard and mouse still work", time: 4) } }
         view.delegate = self
     }
 
@@ -460,7 +473,16 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             if frame == 360 { print(String(format: "avg fps %.1f", 300 / (t - fpsStart))) }
         }
         runJobs()
-        let inp = input.snapshot()
+        var inp = input.snapshot()
+        if let ps = pad.poll() {
+            if ps.active { padUsed = 8 }
+            if paused {
+                if ps.hit.contains(.cross) || ps.hit.contains(.options) { beginPlay() }
+            } else {
+                mergePad(&inp, ps)
+            }
+        }
+        padUsed = max(0, padUsed - 1.0 / 60)
         if inp.hit(Key.esc) && !paused { pause() }
         if !paused {
             time += dt
@@ -479,6 +501,28 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         updateCreatures(dt)
         updateHUD(dt)
         debugShot()
+    }
+
+    /// Turns controller buttons into the same actions as the keyboard.
+    func mergePad(_ inp: inout Input.Snap, _ ps: Pad.State) {
+        func key(_ b: Pad.Btn, _ k: UInt16) {
+            if ps.down.contains(b) { inp.keys.insert(k) }
+            if ps.hit.contains(b) { inp.pressed.insert(k) }
+        }
+        key(.cross, Key.space)
+        key(.circle, Key.e)
+        key(.square, Key.f)
+        key(.triangle, Key.c)
+        key(.triangle, Key.j)
+        if ps.hit.contains(.options) { inp.pressed.insert(Key.esc) }
+        if ps.down.contains(.l3) || ps.down.contains(.r1) || ps.down.contains(.l1) { inp.shift = true }
+        inp.move = SIMD2<Float>(ps.lx, ps.ly)
+        inp.look = SIMD2<Float>(ps.rx, ps.ry)
+        if mode == .walk {
+            if ps.r2 > 0.3 { inp.lmb = true }
+        } else {
+            inp.throttle = ps.r2 - ps.l2
+        }
     }
 
     func pickCurrentPlanet() {
@@ -500,8 +544,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard let p = cur else { return }
         let up = simd_normalize(pPos - p.center)
         let sens: Float = 0.0022
-        pFwd = simd_quatf(angle: -inp.mdx * sens, axis: up).act(pFwd)
-        pPitch = max(-1.45, min(1.45, pPitch - inp.mdy * sens))
+        pFwd = simd_quatf(angle: -inp.mdx * sens - inp.look.x * 2.6 * dt, axis: up).act(pFwd)
+        pPitch = max(-1.45, min(1.45, pPitch - inp.mdy * sens + inp.look.y * 1.8 * dt))
         if inp.down(Key.left) { pFwd = simd_quatf(angle: dt * 1.8, axis: up).act(pFwd) }
         if inp.down(Key.right) { pFwd = simd_quatf(angle: -dt * 1.8, axis: up).act(pFwd) }
         pFwd = simd_normalize(pFwd - up * simd_dot(pFwd, up))
@@ -511,12 +555,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if inp.down(Key.s) || inp.down(Key.down) { mv -= pFwd }
         if inp.down(Key.d) { mv += right }
         if inp.down(Key.a) { mv -= right }
+        mv += pFwd * inp.move.y + right * inp.move.x
         let dist = simd_length(pPos - p.center)
         let swimming = p.hasSea && !p.spec.lavaSea && p.surfR(up) < p.seaR - 0.6
         var speed: Float = inp.shift ? 12 : 6.5
         if swimming { speed = 4 }
-        if simd_length(mv) > 0 {
-            pPos += simd_normalize(mv) * speed * dt
+        if simd_length(mv) > 0.01 {
+            pPos += simd_normalize(mv) * min(1, simd_length(mv)) * speed * dt
             walkPhase += dt * speed * 1.4
         }
         // jump + jetpack
@@ -539,6 +584,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                     if simd_length(pPos - p.center) <= floor + 0.05 {
                         pVUp = 9
                         audio.play(.hot)
+                        pad.rumble(0.8, 0.2)
                         promptText = "🔥 Hot hot hot! Stay off the lava!"
                     }
                 }
@@ -636,6 +682,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                 }
                 sparks.simdWorldPosition = a.point
                 sparkPS.birthRate = 140
+                pad.rumble(0.3, 0.1, sharp: 0.9)
             } else {
                 sparkPS.birthRate = 0
             }
@@ -658,13 +705,16 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         case "crystal":
             crystals += 1
             audio.play(.crystal)
+            pad.rumble(1.0, 0.45, sharp: 0.7)
             hud.showCard("💎 STAR CRYSTAL!", "You now have \(crystals) star crystal\(crystals == 1 ? "" : "s").\nGet in your ship, fly up into space and press J to warp to a new star!", time: 5)
         case "pod":
             bio += 3
             audio.play(.pickup)
+            pad.rumble(0.5, 0.15)
         default:
             stone += 4
             audio.play(.pickup)
+            pad.rumble(0.5, 0.15)
         }
     }
 
@@ -672,6 +722,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         discovered.insert(sp.key)
         finds += 1
         audio.play(.discover)
+        pad.rumble(0.7, 0.3, sharp: 0.8)
         hud.showCard("🐾 NEW CREATURE: \(sp.name.uppercased())",
                      "Found on \(cur?.spec.name ?? "?")\nMood: \(sp.temper) · Favourite food: \(sp.diet)\nSize: \(sp.size < 1 ? "Tiny" : (sp.size < 2 ? "Medium" : "Huge")) · \(sp.hover ? "Floats in the air" : "\(sp.legs) legs")", time: 5)
         // a little burst of sparkles
@@ -714,6 +765,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     func board() {
         mode = .boarding
         audio.play(.board)
+        pad.rumble(0.45, 1.2, sharp: 0.1)
         laser.isHidden = true
         sparkPS.birthRate = 0
         audio.laser = 0
@@ -736,9 +788,9 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let alt = simd_length(rel) - ground
         let inAtmo = alt < 450
         let s: Float = 0.0022
-        let yaw = max(-0.06, min(0.06, -inp.mdx * s))
-        let pitch = max(-0.06, min(0.06, -inp.mdy * s))
-        var roll: Float = 0
+        let yaw = max(-0.06, min(0.06, -inp.mdx * s - inp.move.x * 1.3 * dt))
+        let pitch = max(-0.06, min(0.06, -inp.mdy * s + inp.move.y * 1.1 * dt))
+        var roll: Float = -inp.look.x * 1.8 * dt
         if inp.down(Key.a) || inp.down(Key.left) { roll += dt * 1.6 }
         if inp.down(Key.d) || inp.down(Key.right) { roll -= dt * 1.6 }
         sQ = simd_normalize(sQ * simd_quatf(angle: yaw, axis: V3(0, 1, 0)) * simd_quatf(angle: pitch, axis: V3(1, 0, 0)) * simd_quatf(angle: roll, axis: V3(0, 0, 1)))
@@ -755,6 +807,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let boosting = inp.shift
         if inp.down(Key.w) || inp.down(Key.up) { sSpeed += (inAtmo ? 70 : 220) * dt }
         if inp.down(Key.s) || inp.down(Key.down) { sSpeed -= (inAtmo ? 90 : 300) * dt }
+        if inp.throttle > 0 { sSpeed += (inAtmo ? 70 : 220) * inp.throttle * dt }
+        if inp.throttle < 0 { sSpeed += (inAtmo ? 90 : 300) * inp.throttle * dt }
         if boosting {
             sSpeed += (boostMax - sSpeed) * min(1, dt * 1.5)
         } else if sSpeed > baseMax {
@@ -771,7 +825,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         let floor = p.groundR(nup) + 3.5
         if simd_length(nrel) < floor {
             sPos = p.center + nup * floor
-            if sSpeed > 30 { audio.play(.bump) }
+            if sSpeed > 30 { audio.play(.bump); pad.rumble(0.9, 0.2) }
             sSpeed *= 0.5
             // tip the nose up
             sQ = simd_normalize(sQ * simd_quatf(angle: 0.02, axis: V3(1, 0, 0)))
@@ -782,6 +836,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         ship.setThrust(max(0.04, thrust))
         audio.thrust = 0.35 + thrust * 0.65
         audio.boost = boosting ? 1 : 0
+        if boosting { pad.rumble(0.22, 0.1, sharp: 0.1) }
         warpPS.birthRate = sSpeed > 900 ? CGFloat(min(600, (sSpeed - 900) * 0.4)) : 0
         warpPS.particleVelocity = CGFloat(300 + sSpeed * 0.15)
         placeChaseCamera(dt)
@@ -854,6 +909,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             anim = nil
             if mode == .landing {
                 audio.play(.land)
+                pad.rumble(0.8, 0.35, sharp: 0.2)
                 guard let p = shipPlanet else { return }
                 let d = simd_normalize(sPos - p.center)
                 let f = sQ.act(V3(0, 0, -1))
@@ -879,6 +935,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     func startWarp() {
         crystals -= 1
         mode = .warp
+        pad.rumble(0.5, 2.2, sharp: 0.1)
         warpT = 0
         swapped = false
         pending = nil
@@ -909,6 +966,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             hud.white.alpha = CGFloat(smooth(1.6, 2.3, warpT))
             if warpT >= 2.3, let b = pending {
                 install(b)
+                pad.rumble(1.0, 0.7, sharp: 0.3)
                 swapped = true
                 warpT = 2.4
                 jumps += 1
@@ -1001,6 +1059,14 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         ambLight.light?.color = nsColor(ambC)
         ambLight.light?.intensity = CGFloat(110 + 420 * dens * day + 40 * dens)
         scene.lightingEnvironment.intensity = CGFloat(0.6 + 0.8 * dens * day)
+        // controller light bar follows what's going on
+        var lc: V3
+        switch mode {
+        case .warp: lc = mix3(V3(0.3, 0.5, 1), V3(1, 1, 1), 0.5 + 0.5 * sin(time * 12))
+        case .fly, .landing, .boarding: lc = dens > 0.1 ? p.spec.sky : V3(0.1, 0.7, 1)
+        default: lc = laser.isHidden ? mix3(p.spec.sky, p.spec.low, 0.3) * max(0.25, day) : V3(1, 0.45, 0.05)
+        }
+        pad.light(simd_clamp(lc, V3(repeating: 0), V3(repeating: 1)))
         audio.wind = mode == .walk ? 0.4 * dens * (0.5 + 0.5 * day) : (mode == .fly ? 0.3 * dens : 0)
     }
 
@@ -1103,13 +1169,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             hud.inv.text = "💎 Star crystals: \(crystals)\n🪨 Stone: \(stone)\n🌱 Bio: \(bio)\n🔭 Discoveries: \(finds)"
             switch mode {
             case .walk:
-                hud.hint.text = "WASD walk · Shift run · Space jump/jetpack · Hold click mine · F discover · C scan · E ship · Esc pause"
+                hud.hint.text = padUsed > 0
+                    ? "🎮 L-stick walk · R-stick look · ✕ jump/jetpack · L3 run · R2 mine · □ discover · △ scan · ○ ship · OPTIONS pause"
+                    : "WASD walk · Shift run · Space jump/jetpack · Hold click mine · F discover · C scan · E ship · Esc pause"
                 hud.stats.text = ""
                 hud.jetBG.isHidden = false; hud.jetBar.isHidden = false
                 hud.jetBar.xScale = CGFloat(max(0.001, jet))
                 hud.cross.isHidden = false
             case .fly, .landing, .boarding, .warp:
-                hud.hint.text = "Mouse steer · W/S speed · Shift boost · A/D roll · E land · J warp · Esc pause"
+                hud.hint.text = padUsed > 0
+                    ? "🎮 L-stick steer · R-stick roll · R2 faster · L2 slower · R1 boost · ○ land · △ warp · OPTIONS pause"
+                    : "Mouse steer · W/S speed · Shift boost · A/D roll · E land · J warp · Esc pause"
                 if let p = p {
                     let alt = simd_distance(sPos, p.center) - p.groundR(simd_normalize(sPos - p.center))
                     hud.stats.text = "SPEED \(Int(sSpeed))   ·   HEIGHT \(alt > 2000 ? String(format: "%.1fk", alt / 1000) : String(Int(alt)))"
@@ -1182,7 +1252,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
             var dec = 0, mins = 0, kids = 0
             for (_, c) in self.cur?.chunks ?? [:] { if let d = c.decor { dec += 1; kids += d.childNodes.count + (d.geometry != nil ? 1 : 0); if d.parent == nil { kids -= 1000 } }; mins += c.minables.count }
-            print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
+            let ps = self.pad.poll(); print("pad=\(self.pad.name ?? "none") dualshock=\(self.pad.isDualShock) sticks=\(ps.map { [$0.lx, $0.ly, $0.rx, $0.ry] } ?? [])"); print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
             exit(0)
         }
     }
