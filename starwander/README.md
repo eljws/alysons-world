@@ -34,7 +34,7 @@ Needs macOS 14 or newer and Xcode (or the Swift command line tools).
 | **WASD** walk, **mouse** look | **Mouse** steer |
 | **Shift** run, **Space** jump / jetpack | **W / S** faster / slower, **Shift** boost |
 | **Hold click** to mine / dig, **right-click** to build | **A / D** roll |
-| **[ ]** brush size, **G** block detail range | |
+| **[ ]** brush size (5 cm up to 4 m, the admin can raise it to 10 m), **G** block detail range | |
 | **F** discover a creature, **C** scan | **E** land |
 | **E** get in your ship | **J** warp to a new star (uses 1 💎) |
 

@@ -207,7 +207,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var settings = SettingsStore.shared.current
     var gameTime: Double = 0
     var xp: Double = 0
-    var brushIdx = 1
+    var brushR: Float = 0.3
+    var toolBusy = false
     var detailN = 4
     var blocks: [UInt8: Int] = [:]
     var buildMat: UInt8 = SOIL
@@ -1378,6 +1379,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
         case "dig":
             pPitch = -0.75
+            if let b = env["SW_BRUSH"], let r = Float(b) { brushR = r }
             input.lmb = true
         case "build":
             pPitch = -0.6

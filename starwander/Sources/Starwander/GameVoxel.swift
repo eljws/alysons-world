@@ -17,10 +17,12 @@ struct SaveState: Codable {
     var pPos: [Float], pFwd: [Float], sPos: [Float], sQ: [Float]
     var detail: Int
     var brush: Int
+    var brushR: Float?
 }
 
 extension Game {
-    static let BRUSHES: [Float] = [0.5, 0.3, 0.2, 0.1, 0.05]
+    /// Brush radii, biggest first. Big ones are always there (up to the admin limit); fine ones unlock with levels.
+    static let BRUSHES: [Float] = [5, 3, 2, 1.5, 1, 0.75, 0.5, 0.3, 0.2, 0.1, 0.05]
     static let RANGES: [Int] = [2, 3, 4, 6, 8, 10, 14, 20]
     static let LEVEL_XP: [Double] = [0, 40, 150, 400, 1000, 2500, 6000]
 
@@ -31,29 +33,40 @@ extension Game {
         for (i, t) in Game.LEVEL_XP.enumerated() where xp >= t { l = i + 1 }
         return l
     }
-    var unlockedBrushes: Int { settings.progressionOn ? min(Game.BRUSHES.count, level + 1) : Game.BRUSHES.count }
+    var brushOptions: [Float] {
+        let finest: Float = settings.progressionOn ? [0.3, 0.2, 0.1, 0.05][min(3, level - 1)] : 0.05
+        let maxR = Float(settings.maxBrushM) / 2
+        let r = Game.BRUSHES.filter { $0 <= maxR + 0.001 && $0 >= finest - 0.001 }
+        return r.isEmpty ? [min(maxR, 0.3)] : r
+    }
     var unlockedRanges: [Int] {
         let n = settings.progressionOn ? min(Game.RANGES.count, level + 2) : Game.RANGES.count
         let r = Game.RANGES.prefix(n).filter { $0 <= settings.maxDetailChunks }
         return r.isEmpty ? [max(1, min(2, settings.maxDetailChunks))] : Array(r)
     }
-    var brush: Float { Game.BRUSHES[min(brushIdx, unlockedBrushes - 1)] }
+    var brush: Float { brushOptions.min { abs($0 - brushR) < abs($1 - brushR) } ?? 0.3 }
+    func brushName(_ r: Float) -> String { r * 2 >= 1 ? String(format: r * 2 == floor(r * 2) ? "%.0f m" : "%.1f m", r * 2) : "\(Int(r * 200)) cm" }
 
     func addXP(_ v: Double) {
         let before = level
         xp += v * settings.xpMultiplier
         if level > before {
-            let b = Game.BRUSHES[min(unlockedBrushes - 1, Game.BRUSHES.count - 1)]
+            let b = brushOptions.last ?? 0.3
             let r = unlockedRanges.last ?? detailN
-            hud.showCard("⭐ BUILDER LEVEL \(level)!", "New: \(Int(b * 100)) cm brush (press ] ) · detail range up to \(r) chunks (press G)", time: 5)
+            hud.showCard("⭐ BUILDER LEVEL \(level)!", "New: \(brushName(b)) fine brush (press ] ) · detail range up to \(r) chunks (press G)", time: 5)
             audio.play(.discover)
             pad.rumble(0.7, 0.4)
         }
     }
 
     func cycleBrush(_ d: Int) {
-        brushIdx = max(0, min(unlockedBrushes - 1, brushIdx + d))
-        promptBig("Brush: \(Int(brush * 100)) cm" + (brushIdx == unlockedBrushes - 1 && unlockedBrushes < Game.BRUSHES.count ? "  (finer brushes unlock as you level up)" : ""))
+        let opts = brushOptions
+        let i = opts.firstIndex(of: brush) ?? 0
+        let j = max(0, min(opts.count - 1, i + d))
+        brushR = opts[j]
+        let finer = j == opts.count - 1 && opts.last! > 0.05 && settings.progressionOn
+        let bigger = j == 0 && settings.maxBrushM / 2 < 5
+        promptBig("Brush: \(brushName(brushR)) wide" + (finer ? "  (finer brushes unlock as you level up)" : bigger ? "  (admin limit; raise it with Cmd+,)" : ""))
     }
 
     func cycleDetail() {
@@ -224,25 +237,37 @@ extension Game {
     /// Dig with the left button and build with the right one. Returns the laser end point if digging.
     func voxelTools(_ dt: Float, _ inp: Input.Snap, from: V3, fwd: V3, minableDist: Float?) -> V3? {
         guard let v = vox, let p = voxPlanet, insideCut(from) else { return nil }
-        guard let hit = v.raycast(from: from - p.center, dir: fwd, maxDist: 7) else { return nil }
+        let reach = max(7, brush * 3 + 5)
+        guard let hit = v.raycast(from: from - p.center, dir: fwd, maxDist: reach) else { return nil }
         if let md = minableDist, md < hit.dist { return nil }
         let point = from + fwd * hit.dist
         digT -= dt
         if !inp.lmb && !inp.rmb && promptText.isEmpty {
-            promptText = "Hold click to dig · right-click to build · brush \(Int(brush * 100)) cm ( [ ] )"
+            promptText = "Hold click to dig · right-click to build · brush \(brushName(brush)) ( [ ] )"
         }
+        let r = brush
+        let big = r > 0.6
         if inp.lmb {
-            if digT <= 0 {
-                digT = 0.1
-                let (got, ch) = v.dig(center: v.cellCenter(hit.cell), radius: brush, time: gameTime)
-                var n = 0
-                for (m, c) in got { blocks[m, default: 0] += c; n += c; buildMat = m }
-                if n > 0 { addXP(Double(n) * 0.02); remesh(ch); pad.rumble(0.25, 0.08, sharp: 0.8) }
+            if digT <= 0 && !toolBusy {
+                digT = big ? 0.25 : 0.1
+                let center = v.cellCenter(hit.cell)
+                let t = gameTime
+                // big digs happen in the background so the game never stutters
+                toolBusy = true
+                buildQ.async {
+                    let (got, ch) = v.dig(center: center, radius: r, time: t)
+                    self.runOnRender {
+                        self.toolBusy = false
+                        var n = 0
+                        for (m, c) in got { self.blocks[m, default: 0] += c; n += c; self.buildMat = m }
+                        if n > 0 { self.addXP(min(5, Double(n) * 0.02)); self.remesh(ch); self.pad.rumble(big ? 0.7 : 0.25, big ? 0.2 : 0.08, sharp: 0.8) }
+                    }
+                }
             }
             return point
         }
-        if inp.rmb && digT <= 0 {
-            digT = 0.12
+        if inp.rmb && digT <= 0 && !toolBusy {
+            digT = big ? 0.25 : 0.12
             var m = buildMat
             if blocks[m, default: 0] <= 0 { m = blocks.max { $0.value < $1.value }?.key ?? AIR }
             let have = blocks[m, default: 0]
@@ -253,16 +278,23 @@ extension Game {
             let target = v.cellCenter(hit.cell &+ hit.normal)
             let eye = pPos - p.center
             let up = simd_normalize(eye)
-            let (n, ch) = v.place(center: target, radius: brush, mat: m, budget: have, time: gameTime) { c in
-                // keep blocks out of your own body
-                let t = max(-1.8, min(0.1, simd_dot(c - eye, up)))
-                return simd_distance(c, eye + up * t) < 0.45
-            }
-            if n > 0 {
-                blocks[m, default: 0] -= n
-                addXP(Double(n) * 0.02)
-                remesh(ch)
-                pad.rumble(0.2, 0.08)
+            let t = gameTime
+            toolBusy = true
+            buildQ.async {
+                let (n, ch) = v.place(center: target, radius: r, mat: m, budget: have, time: t) { c in
+                    // keep blocks out of your own body
+                    let k = max(-1.8, min(0.1, simd_dot(c - eye, up)))
+                    return simd_distance(c, eye + up * k) < 0.45
+                }
+                self.runOnRender {
+                    self.toolBusy = false
+                    if n > 0 {
+                        self.blocks[m, default: 0] -= n
+                        self.addXP(min(5, Double(n) * 0.02))
+                        self.remesh(ch)
+                        self.pad.rumble(big ? 0.6 : 0.2, big ? 0.2 : 0.08)
+                    }
+                }
             }
         }
         return nil
@@ -376,7 +408,7 @@ extension Game {
                            blocks: Dictionary(uniqueKeysWithValues: blocks.map { (String($0.key), $0.value) }),
                            mode: mode == .walk ? "walk" : "fly",
                            pPos: [pPos.x, pPos.y, pPos.z], pFwd: [pFwd.x, pFwd.y, pFwd.z], sPos: [sPos.x, sPos.y, sPos.z],
-                           sQ: [sQ.vector.x, sQ.vector.y, sQ.vector.z, sQ.vector.w], detail: detailN, brush: brushIdx)
+                           sQ: [sQ.vector.x, sQ.vector.y, sQ.vector.z, sQ.vector.w], detail: detailN, brush: 0, brushR: brushR)
         if let d = try? JSONEncoder().encode(st) { try? d.write(to: saveURL, options: .atomic) }
     }
 
@@ -392,7 +424,7 @@ extension Game {
         blocks = [:]
         for (k, v) in st.blocks { if let m = UInt8(k) { blocks[m] = v } }
         detailN = st.detail
-        brushIdx = st.brush
+        brushR = st.brushR ?? 0.3
         guard st.sPos.count == 3, st.sQ.count == 4, st.pPos.count == 3 else { return }
         sPos = V3(st.sPos[0], st.sPos[1], st.sPos[2])
         sQ = simd_quatf(vector: SIMD4<Float>(st.sQ[0], st.sQ[1], st.sQ[2], st.sQ[3]))

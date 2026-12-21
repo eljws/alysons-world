@@ -70,7 +70,7 @@ struct AdminView: View {
                 Text("Planet: \(st.planet) · game time \(days(st.gameTime)) · builder level \(st.level) (\(Int(st.xp)) XP)")
                 Text("Differences: \(st.diffBlocks) blocks in \(st.diffChunks) chunks · planet file \(fmtBytes(Double(st.saveBytes))) · formula: the seed (8 bytes)")
                 Text("World metric: whole universe save \(fmtBytes(Double(st.diskBytes))) · this planet as raw blocks would be \(fmtBytes(st.rawBytes)) · compression \(String(format: "%.1e", st.rawBytes / Double(max(1, st.diskBytes)))) : 1")
-                Text("Real-block chunks shown: \(st.voxChunks) · \(st.voxVerts / 1000)k vertices · detail range \(st.detail) · brush \(Int(st.brush * 100)) cm")
+                Text("Real-block chunks shown: \(st.voxChunks) · \(st.voxVerts / 1000)k vertices · detail range \(st.detail) · brush \(String(format: "%.1f", st.brush * 2)) m wide")
             }
             Section("Time") {
                 row("Game speed (game hours / real minute)", $m.s.gameHoursPerRealMinute, 0...240, fmt: "%.1f")
@@ -98,6 +98,7 @@ struct AdminView: View {
                 intRow("Max real-block range (admin limit)", $m.s.maxDetailChunks, 1...20, unit: " ch")
                 Text("\(e.light.rawValue) \(e.why) · about \(e.chunks) chunks, \(fmtBytes(e.gpuBytes)) graphics memory").font(.caption)
                 intRow("Default real-block range", $m.s.defaultDetailChunks, 1...20, unit: " ch")
+                row("Biggest dig / build brush", $m.s.maxBrushM, 0.5...10, step: 0.5, fmt: "%.1f", unit: " m")
                 row("L0 detail (planet waves)", $m.s.l0Detail, 5...100, fmt: "%.0f", unit: " m")
                 row("L1 detail", $m.s.l1Detail, 0.5...16, fmt: "%.1f", unit: " m")
                 row("L1 tile size", $m.s.l1Tile, 8...256, fmt: "%.0f", unit: " m")

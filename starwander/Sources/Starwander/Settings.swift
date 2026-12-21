@@ -10,6 +10,7 @@ struct WorldSettings: Codable, Equatable {
     var blockSize: Double = 0.1               // metres (applies to planets you haven't changed yet)
     var maxDetailChunks: Int = 10             // admin limit for the real-block range (chunks of 32 blocks each side)
     var defaultDetailChunks: Int = 4
+    var maxBrushM: Double = 4                 // widest dig/build brush, metres
     var l0Detail: Double = 30                 // metres (formula levels, used by re-compression)
     var l1Detail: Double = 4
     var l1Tile: Double = 64
@@ -52,7 +53,14 @@ final class SettingsStore {
 
     private init() {
         url = SaveDir.root.appendingPathComponent("settings.json")
-        if let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(WorldSettings.self, from: d) { value = s }
+        // settings files from older versions may miss new settings: start from the defaults and lay the saved ones on top
+        if let d = try? Data(contentsOf: url),
+           let saved = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+           let defData = try? JSONEncoder().encode(WorldSettings()),
+           var merged = try? JSONSerialization.jsonObject(with: defData) as? [String: Any] {
+            for (k, v) in saved { merged[k] = v }
+            if let md = try? JSONSerialization.data(withJSONObject: merged), let s = try? JSONDecoder().decode(WorldSettings.self, from: md) { value = s }
+        }
     }
 
     var current: WorldSettings { lock.lock(); defer { lock.unlock() }; return value }
