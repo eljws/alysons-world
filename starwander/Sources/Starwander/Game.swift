@@ -238,6 +238,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var cities: [ObjectIdentifier: CityPlan] = [:]
     var cityPending = false
     var cityAcc: [ObjectIdentifier: Double] = [:]
+    var cityClock: [ObjectIdentifier: Double] = [:]
     var pendingCityRange: (Int, Int)?
     var cityRemeshT: Float = 0
     var lastGroundRemesh: Float = -100
@@ -441,7 +442,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             saveCities()
             clearVoxels(); for (_, v) in voxWorlds where v.dirty { v.save() }; voxWorlds.removeAll()
             for (_, n) in cityNodes { n.removeFromParentNode() }
-            cityNodes.removeAll(); cities.removeAll(); cityAcc.removeAll(); cityStructDirty.removeAll(); pendingCityRange = nil
+            cityNodes.removeAll(); cities.removeAll(); cityAcc.removeAll(); cityClock.removeAll(); cityStructDirty.removeAll(); pendingCityRange = nil
             for d in drones { d.node.removeFromParentNode(); d.beam.removeFromParentNode() }
             drones.removeAll()
             for h in haulers { h.removeFromParentNode() }
@@ -1422,6 +1423,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
         case "city":
             orderCity()
+            if let j = env["SW_CITYJUMP"], let d = Double(j) { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.jumpTime(days: d) } }
         case "dig":
             pPitch = -0.75
             if let b = env["SW_BRUSH"], let r = Float(b) { brushR = r }

@@ -99,6 +99,7 @@ extension Game {
         let v = voxelWorld(for: p)
         v.city = plan
         cities[ObjectIdentifier(p)] = plan
+        cityClock[ObjectIdentifier(p)] = gameTime
         p.cityGround = plan.groundState()
         let d = simd_normalize(plan.center)
         p.noFlora = [(d, cos((plan.radius + 30) / p.R))]
@@ -180,12 +181,15 @@ extension Game {
     // MARK: Every frame
 
     func updateCity(_ dt: Float) {
-        let dtGame = Double(dt) * (settings.worldTimePaused || paused ? 0 : settings.gameHoursPerRealMinute * 60)
+        // robots follow the game clock, so time jumps and time away count exactly like watching
         let rate = Double(settings.robotCount) * settings.robotRate
         for p in planets {
             guard let c = cities[ObjectIdentifier(p)], !c.finished else { continue }
-            var acc = cityAcc[ObjectIdentifier(p)] ?? 0
-            acc += rate * dtGame
+            let id = ObjectIdentifier(p)
+            let last = cityClock[id] ?? gameTime
+            cityClock[id] = gameTime
+            var acc = cityAcc[id] ?? 0
+            acc += rate * max(0, gameTime - last)
             let add = Int(acc)
             acc -= Double(add)
             cityAcc[ObjectIdentifier(p)] = acc
