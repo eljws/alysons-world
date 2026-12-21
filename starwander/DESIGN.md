@@ -142,6 +142,24 @@ save/
 - Saving happens on a background thread, a little at a time: write to a new file, then swap it in, so a crash never corrupts the save.
 - Loading only reads what's near the player, while flying down to a planet. That hides the loading.
 
+## 8b. Abandonment: everything returns to the formula
+
+Places that nobody (player or robot) looks after slowly go back to their most compressed state. This keeps the universe's total storage close to the amount of things that are actually maintained.
+
+| Stage (game time, adjustable) | What you see | What's stored |
+| --- | --- | --- |
+| Maintained | Working city, robots repairing | Plan + small differences |
+| Abandoned (after 7 days) | Lights off, dust, loose blocks fall | + "abandoned since" time |
+| Ruin (30 days) | Towers crumble from the top and outside, rust, holes | Plan with a growing erosion mask |
+| Overgrown (1 year) | Rubble mounds, plants, stumps | Faint Plan + gentle bump in the coarse formula |
+| Reclaimed (10 years) | Natural land with a rich ore seam underneath | A few bytes: a mineral deposit record |
+
+- **Crumbling is a formula of time, not a simulation:** `Shape(x) − Noise(x) × Decay(material, t)`. Each block's lifetime is its material's lifetime × `hash(position)`, so walls lose blocks one by one, the same for everyone, whenever you arrive.
+- **Material lifetimes:** glass and wood are short, metal medium (it rusts first), stone and concrete long.
+- **Materials are conserved** (with a small loss) and go back into the ground: metal → iron ore, wiring → copper or rare ore, glass → sand, concrete → gravel or limestone, crystal tech → crystal veins. A reclaimed city leaves an ore-rich hill, like the mounds left by ancient towns.
+- **Effects on storage:** a reclaimed city goes from gigabytes to bytes. A fully reclaimed system has its save files deleted and is regenerated from its seed.
+- **Gameplay:** your buildings last while robots maintain them. The spreading robot civilisation leaves ancient machine ruins and ore hills on far planets.
+
 ## 9. Build order
 
 1. **Voxel planet:** the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
