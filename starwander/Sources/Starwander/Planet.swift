@@ -211,6 +211,7 @@ final class PlanetObj {
     var mats: [SCNMaterial] = []
     var waterMat: SCNMaterial?
     var terrainMat: SCNMaterial?
+    var cutMats: [SCNMaterial] = []      // other materials hidden inside the real-block area (the far city)
     var waterNode: SCNNode?
     var cloudNode: SCNNode?
     var atmoMat: SCNMaterial?

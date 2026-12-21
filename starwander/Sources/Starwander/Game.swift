@@ -243,8 +243,16 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var cityRemeshT: Float = 0
     var lastGroundRemesh: Float = -100
     var freeCam: (V3, V3, V3)?
-    var cityStructDirty = Set<CK>()
-    var cityNodes: [CK: SCNNode] = [:]
+    var lastFarCityRebuild: Float = -100
+    var farBand: (Float, Float) = (Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+    var farBuilding = 0
+    var roomLights: [SCNNode] = []
+    var cityStructDirty = Set<PK>()
+    var cityNodes: [PK: SCNNode] = [:]
+    var cityNear: [PK: SCNNode] = [:]
+    var cityNearReady = Set<PK>()
+    var cityNearBuilding: [PK: Int] = [:]
+    var cityGen = 0
     var drones: [Drone] = []
     var haulers: [SCNNode] = []
     var erodeBusy = false
@@ -442,6 +450,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             saveCities()
             clearVoxels(); for (_, v) in voxWorlds where v.dirty { v.save() }; voxWorlds.removeAll()
             for (_, n) in cityNodes { n.removeFromParentNode() }
+            for (_, n) in cityNear { n.removeFromParentNode() }
+            cityNear.removeAll(); cityNearReady.removeAll(); cityNearBuilding.removeAll()
             cityNodes.removeAll(); cities.removeAll(); cityAcc.removeAll(); cityClock.removeAll(); cityStructDirty.removeAll(); pendingCityRange = nil
             for d in drones { d.node.removeFromParentNode(); d.beam.removeFromParentNode() }
             drones.removeAll()
@@ -1181,6 +1191,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         default: lc = laser.isHidden ? mix3(p.spec.sky, p.spec.low, 0.3) * max(0.25, day) : V3(1, 0.45, 0.05)
         }
         pad.light(simd_clamp(lc, V3(repeating: 0), V3(repeating: 1)))
+        updateCityLights(day: day)
         audio.wind = mode == .walk ? 0.4 * dens * (0.5 + 0.5 * day) : (mode == .fly ? 0.3 * dens : 0)
     }
 
@@ -1358,7 +1369,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard let path = env["SW_SHOT"], !shotDone else { return }
         let want = Int(env["SW_FRAMES"] ?? "150") ?? 150
         if frame == 2 { setupShot() }
-        if frame < want || buildsInFlight > 0 || meshBuilding || !voxBuilding.isEmpty || (mode == .walk && cutCenter == nil && frame < want + 600) { return }
+        if frame < want || buildsInFlight > 0 || meshBuilding || !voxBuilding.isEmpty || !cityNearBuilding.isEmpty || farBuilding > 0 || (mode == .walk && cutCenter == nil && frame < want + 600) { return }
         shotDone = true
         if env["SW_SAVE"] != nil { started = true; saveAll() }
         DispatchQueue.main.async {
@@ -1368,7 +1379,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
             var dec = 0, mins = 0, kids = 0
             for (_, c) in self.cur?.chunks ?? [:] { if let d = c.decor { dec += 1; kids += d.childNodes.count + (d.geometry != nil ? 1 : 0); if d.parent == nil { kids -= 1000 } }; mins += c.minables.count }
-            if let v = self.vox { let st = v.stats; print("vox blocks=\(st.blocks) chunks=\(st.chunks) inv=\(self.blocks) gameTime=\(Int(self.gameTime))") }; let ps = self.pad.poll(); print("pad=\(self.pad.name ?? "none") dualshock=\(self.pad.isDualShock) sticks=\(ps.map { [$0.lx, $0.ly, $0.rx, $0.ry] } ?? [])"); print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
+            if let p = self.cur, let c = self.cities[ObjectIdentifier(p)] { let pl = c.toPlan(self.pPos - p.center); let d = simd_normalize(self.pPos - p.center); print("player plan", pl, "ground h", p.surfR(d) - c.Rp, "near", self.cityNear.count, self.cityNearReady.count, "far", self.cityNodes.count, "mode", self.mode, "cut", self.cutCenter as Any) }; if let v = self.vox { let st = v.stats; print("vox blocks=\(st.blocks) chunks=\(st.chunks) inv=\(self.blocks) gameTime=\(Int(self.gameTime))") }; let ps = self.pad.poll(); print("pad=\(self.pad.name ?? "none") dualshock=\(self.pad.isDualShock) sticks=\(ps.map { [$0.lx, $0.ly, $0.rx, $0.ry] } ?? [])"); print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
             exit(0)
         }
     }

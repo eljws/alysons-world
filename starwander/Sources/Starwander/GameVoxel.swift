@@ -94,9 +94,11 @@ extension Game {
     }
 
     func setCut(_ p: PlanetObj?, min lo: V3, max hi: V3) {
-        guard let m = p?.terrainMat else { return }
-        setV4(m, "cutMin", V4(lo.x, lo.y, lo.z, 0))
-        setV4(m, "cutMax", V4(hi.x, hi.y, hi.z, 0))
+        guard let p = p, let tm = p.terrainMat else { return }
+        for m in [tm] + p.cutMats {
+            setV4(m, "cutMin", V4(lo.x, lo.y, lo.z, 0))
+            setV4(m, "cutMax", V4(hi.x, hi.y, hi.z, 0))
+        }
     }
 
     func clearVoxels() {

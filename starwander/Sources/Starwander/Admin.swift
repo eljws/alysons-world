@@ -116,11 +116,12 @@ struct AdminView: View {
                 row("Minimum saving to change the formula", $m.s.recompressMinSaving, 0...0.9, fmt: "%.2f")
             }
             Section("Robots & cities") {
-                intRow("Robots", $m.s.robotCount, 1...200)
+                intRow("Robots per 20 m-city (teams scale with city area)", $m.s.robotCount, 1...200)
                 row("Blocks per robot per game second", $m.s.robotRate, 0.1...50, fmt: "%.1f")
-                row("Snowflake city radius (new cities)", $m.s.cityRadius, 8...40, fmt: "%.0f", unit: " m")
-                Text(String(format: "Total: %.0f blocks per game second = %.0f per real second at the current game speed",
-                            Double(m.s.robotCount) * m.s.robotRate, Double(m.s.robotCount) * m.s.robotRate * m.s.gameHoursPerRealMinute * 60)).font(.caption)
+                row("Snowflake city radius (new cities)", $m.s.cityRadius, 8...450, fmt: "%.0f", unit: " m")
+                let teams = Double(m.s.robotCount) * pow(m.s.cityRadius / 20, 2)
+                Text(String(format: "A new city gets %.0f robots: %.0f blocks per game second = %.0f per real second at the current game speed",
+                            teams, teams * m.s.robotRate, teams * m.s.robotRate * m.s.gameHoursPerRealMinute * 60)).font(.caption)
                 Button("Cancel the city on this planet") { m.game?.cancelCity() }
                 Text("Press B in the game to order a city. Robots build it in 7 phases; it is saved as its blueprint + one progress number.").font(.caption).foregroundStyle(.secondary)
             }

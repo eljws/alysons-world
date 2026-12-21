@@ -38,7 +38,7 @@ struct WorldSettings: Codable, Equatable {
     // Robots & cities
     var robotCount: Int = 24
     var robotRate: Double = 2.0               // blocks each robot places per game second
-    var cityRadius: Double = 20               // metres
+    var cityRadius: Double = 400              // metres
 
     // Player progression
     var progressionOn = true

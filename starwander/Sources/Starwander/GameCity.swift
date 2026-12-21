@@ -62,58 +62,77 @@ extension Game {
 
     struct CitySave: Codable { var plan: CityPlan.Record; var savedAt: Double }
 
-    /// Load the cities of this star system (in the background) and fast-forward the robots' work.
+    /// Robots scale with the city's area, so any size finishes in a similar time.
+    func robotsFor(_ c: CityPlan) -> Int { Int(Double(settings.robotCount) * Double(c.S * c.S)) }
+
+    /// Load the cities of this star system (in the background); robots catch up on the time you were away.
     func loadCities() {
         for p in planets {
             guard let d = try? Data(contentsOf: cityURL(p)), let cs = try? JSONDecoder().decode(CitySave.self, from: d) else { continue }
             let bs = Float(settings.blockSize)
-            let now = gameTime
-            let rate = Double(settings.robotCount) * settings.robotRate
             DispatchQueue.global(qos: .userInitiated).async {
                 let r = cs.plan
                 let plan = CityPlan(center: V3(r.center[0], r.center[1], r.center[2]), radius: r.radius, seed: r.seed, created: r.created, done: r.done, planet: p, bs: bs)
-                plan.done = r.done + Int(max(0, now - cs.savedAt) * rate)    // lazy time: the robots kept working
-                self.runOnRender { self.attachCity(plan, to: p) }
+                self.runOnRender {
+                    self.attachCity(plan, to: p)
+                    self.cityClock[ObjectIdentifier(p)] = cs.savedAt          // lazy time: count the time away
+                }
             }
         }
     }
 
     func attachCity(_ plan: CityPlan, to p: PlanetObj) {
         if let f = env["SW_CITYDONE"], let fr = Double(f) { plan.done = Int(fr * Double(plan.total)) }
-        print("city plan: \(plan.total) jobs, phases: \(plan.phases.map { "\($0.name)=\($0.end - $0.start)" }.joined(separator: " ")) done=\(plan.done)")
-        if env["SW_CITYVIEW"] != nil {
-            let back = simd_normalize((pPos - p.center) - plan.center)
-            mode = .fly
-            ship.legs.isHidden = true
-            let dist = Float(env["SW_CITYVIEW"] ?? "1") ?? 1
-            sPos = p.center + plan.center + plan.up * (12 + 14 * dist) + back * (plan.radius + 10 + 18 * dist)
-            if env["SW_TOP"] != nil {
-                let c = p.center + plan.center
-                freeCam = (c + plan.up * 70 + plan.east * 8 - plan.north * 30, c + plan.east * 10, plan.up)
-            }
-            sQ = lookQuat(forward: (p.center + plan.center + plan.up * 3 + plan.east * 14) - sPos, up: env["SW_TOP"] != nil ? plan.north : plan.up)
-            camQ = sQ
-            sSpeed = 0
-            ship.node.isHidden = true
-        }
+        print("city plan: \(plan.total) jobs, phases: \(plan.phases.map { "\($0.name)=\($0.end - $0.start)" }.joined(separator: " ")) done=\(plan.done) far=\(plan.farKeys.count)")
         let v = voxelWorld(for: p)
         v.city = plan
         cities[ObjectIdentifier(p)] = plan
         cityClock[ObjectIdentifier(p)] = gameTime
         p.cityGround = plan.groundState()
-        let d = simd_normalize(plan.center)
-        p.noFlora = [(d, cos((plan.radius + 30) / p.R))]
-        // plants and rocks inside the city area go away
-        for (k, _) in p.wantedChunks(near: plan.center, radius: plan.radius + 40) {
+        p.noFlora = [(simd_normalize(plan.center), cos(min(3.0, (plan.radius + 30 * plan.S) / p.R)))]
+        for (k, _) in p.wantedChunks(near: plan.center, radius: min(plan.radius + 40 * plan.S, p.R * 2)) {
             if let c = p.chunks[k] { c.decor?.removeFromParentNode(); c.minables.forEach { $0.removeFromParentNode() }; p.chunks[k] = nil }
         }
-        if v === vox { remesh(plan.allChunks) }
-        cityStructDirty.formUnion(plan.structureChunks)
+        if v === vox { remesh(voxReady) }
+        cityStructDirty = Set(plan.farKeys.map { $0.0 })
         meshRebuild.insert(ObjectIdentifier(p))
         lastMeshRebuild = -100
+        if env["SW_CITYVIEW"] != nil { cityTestCamera(plan, p) }
+        if let w = env["SW_INSIDE"], let ti = Int(w), ti < plan.towers.count {
+            // stand on the second storey of a tower, looking across a room
+            let t = plan.towers[ti]
+            mode = .walk
+            let fl = Float(env["SW_STOREY"] ?? "1") ?? 1
+            pPos = p.center + plan.fromPlan(t.u - 3.2, t.v - 1.5, plan.floorH * fl + 0.2 + 1.7)
+            let ahead = p.center + plan.fromPlan(t.u + 4, t.v + 2, plan.floorH * fl + 1.2)
+            let up = simd_normalize(pPos - p.center)
+            pFwd = simd_normalize((ahead - pPos) - up * simd_dot(ahead - pPos, up))
+            pPitch = -0.12
+            var col = ""
+            for k in 0..<24 { let h = Float(k) * 0.25; col += "\(String(format: "%.2f", h)):\(plan.query(t.u - 3.2, t.v - 1.5, h, minT: 0).map { "\($0.phase)/\($0.mat)" } ?? "-") " }
+            print("column:", col)
+            var row = ""
+            for k in 0..<30 { let du = Float(k) * 0.5 - 7; row += "\(du):\(plan.query(t.u + du, t.v - 1.5, 4.5, minT: 0).map { "\($0.mat)" } ?? "-") " }
+            print("row:", row)
+            let mid = p.center + plan.fromPlan(t.u - 3.2, t.v - 1.5, 4.5)
+            let back = plan.toPlan(mid - p.center)
+            print("roundtrip", back, "tower", t)
+        }
     }
 
-    /// Key B: robots come and build a snowflake city in front of you.
+    func cityTestCamera(_ plan: CityPlan, _ p: PlanetObj) {
+        mode = .fly
+        ship.legs.isHidden = true
+        ship.node.isHidden = true
+        let dist = Float(env["SW_CITYVIEW"] ?? "1") ?? 1
+        let target = p.center + plan.fromPlan(0, 0, plan.maxH * 0.3)
+        let sgn: Float = env["SW_SUNSIDE"] != nil ? -1 : 1
+        let eye = p.center + plan.fromPlan(-plan.radius * 1.3 * dist * sgn, -plan.radius * 0.6 * dist * sgn, plan.maxH * 0.9 * dist)
+        freeCam = (eye, target, simd_normalize(eye - p.center))
+        sPos = eye
+    }
+
+    /// Key B: robots come and build a snowflake city around you.
     func orderCity() {
         guard mode == .walk, let p = cur else { return }
         if let c = cities[ObjectIdentifier(p)] {
@@ -123,18 +142,15 @@ extension Game {
         if cityPending { return }
         let R = Float(settings.cityRadius)
         let up = simd_normalize(pPos - p.center)
-        var f = pFwd
-        // keep the ship out of the building site
-        var c = pPos + f * (R + 6)
-        if simd_distance(c, sPos) < R + 8 { f = simd_normalize(simd_cross(up, f)); c = pPos + f * (R + 6) }
-        let d = simd_normalize(c - p.center)
+        // the centre goes a little ahead of you (along the curve of the planet), so you stand inside the city
+        let ahead = R < 60 ? R + 6 : R * 0.45
+        let th = ahead / p.R
+        let d = simd_normalize(up * cos(th) + pFwd * sin(th))
         let center = d * p.natR(d, p.edits.sampler())
         cityPending = true
-        hud.showCard("🤖 ROBOTS ARE ON THEIR WAY", "They will build a snowflake city right in front of you:\nmining → infrastructure → logistics → frame → shell → interior → furnishing", time: 6)
+        hud.showCard("🤖 ROBOTS ARE ON THEIR WAY", "A snowflake city \(Int(R * 2)) m across, built around you:\nmining → infrastructure → logistics → frame → shell → interior → furnishing", time: 6)
         if settings.gameHoursPerRealMinute <= 0 || settings.worldTimePaused {
-            hud.showCard("⏸️ WORLD TIME IS STOPPED", "Robots work in game time, so they are waiting.\nSet Game speed above 0 in the admin panel (Cmd+,); 1 = about 8 minutes for the whole city.", time: 8)
-        } else if settings.gameHoursPerRealMinute > 20 {
-            promptBig("Tip: game speed is very fast (\(Int(settings.gameHoursPerRealMinute)) h/min). Lower it in Cmd+, to watch.")
+            hud.showCard("⏸️ WORLD TIME IS STOPPED", "Robots work in game time, so they are waiting.\nSet Game speed above 0 in the admin panel (Cmd+,).", time: 8)
         }
         let bs = vox?.bs ?? Float(settings.blockSize)
         let t = gameTime
@@ -152,16 +168,18 @@ extension Game {
 
     func cancelCity() {
         runOnRender {
-            guard let p = self.cur, let c = self.cities[ObjectIdentifier(p)] else { return }
-            let ch = c.allChunks
+            guard let p = self.cur, self.cities[ObjectIdentifier(p)] != nil else { return }
             self.cities[ObjectIdentifier(p)] = nil
             self.voxWorlds[p.spec.seed]?.city = nil
             p.cityGround = nil
             p.noFlora = []
             try? FileManager.default.removeItem(at: self.cityURL(p))
-            self.remesh(ch)
+            self.remesh(self.voxReady)
             for (_, n) in self.cityNodes { n.removeFromParentNode() }
             self.cityNodes.removeAll()
+            for (_, n) in self.cityNear { n.removeFromParentNode() }
+            self.cityNear.removeAll(); self.cityNearReady.removeAll()
+            self.cityStructDirty.removeAll()
             self.meshRebuild.insert(ObjectIdentifier(p))
             self.lastMeshRebuild = -100
             for d in self.drones { d.node.removeFromParentNode(); d.beam.removeFromParentNode() }
@@ -181,117 +199,179 @@ extension Game {
     // MARK: Every frame
 
     func updateCity(_ dt: Float) {
-        // robots follow the game clock, so time jumps and time away count exactly like watching
-        let rate = Double(settings.robotCount) * settings.robotRate
         for p in planets {
             guard let c = cities[ObjectIdentifier(p)], !c.finished else { continue }
             let id = ObjectIdentifier(p)
             let last = cityClock[id] ?? gameTime
             cityClock[id] = gameTime
+            let rate = Double(robotsFor(c)) * settings.robotRate
             var acc = cityAcc[id] ?? 0
             acc += rate * max(0, gameTime - last)
-            let add = Int(acc)
+            let add = Int(min(acc, Double(Int.max / 4)))
             acc -= Double(add)
-            cityAcc[ObjectIdentifier(p)] = acc
+            cityAcc[id] = acc
             guard add > 0 else { continue }
             let a = c.done
             let oldPhase = c.phaseIndex(a)
             c.done = a + add
             let newPhase = c.phaseIndex(c.done)
-            if a < c.virtualJobs || c.done <= c.virtualJobs + 1 { p.cityGround = c.groundState() }
+            if a < c.virtualJobs { p.cityGround = c.groundState() }
             if p === cur {
                 pendingCityRange = (min(pendingCityRange?.0 ?? a, a), c.done)
                 if newPhase != oldPhase || c.finished {
                     let ph = c.phases[min(newPhase, c.phases.count - 1)]
                     hud.showCard(c.finished ? "🏙️ SNOWFLAKE CITY FINISHED!" : "\(ph.emoji) PHASE \(newPhase + 1) OF 7: \(ph.name.uppercased())",
-                                 c.finished ? "\(c.total) blocks built, saved as just a few numbers." : "\(c.phases[oldPhase].name) is done.", time: 4)
+                                 c.finished ? "\(c.total.formatted()) blocks built, saved as just a few numbers." : "\(c.phases[oldPhase].name) is done.", time: 4)
                     audio.play(.crystal)
-                    // the ground changed: the far planet follows
-                    if oldPhase <= 1 { meshRebuild.insert(ObjectIdentifier(p)); lastMeshRebuild = -100 }
+                    if oldPhase <= 1 { meshRebuild.insert(ObjectIdentifier(p)); lastMeshRebuild = -100; p.cityGround = c.groundState() }
                 }
             }
         }
+        // keep a parked ship sitting on the (changing) ground
+        if mode == .walk, let p = shipPlanet, cities[ObjectIdentifier(p)] != nil {
+            let d = simd_normalize(sPos - p.center)
+            sPos = p.center + d * (p.groundR(d) + Ship.legHeight)
+            ship.node.simdWorldPosition = sPos
+        }
         cityRemeshT -= dt
-        if cityRemeshT <= 0, let (a, b) = pendingCityRange, let p = cur, let c = cities[ObjectIdentifier(p)] {
-            cityRemeshT = 0.35
-            pendingCityRange = nil
-            // ground work: rebuild the reshaped ground now and then; buildings: rebuild the chunks that changed
-            var ch = c.chunks(from: max(a, c.virtualJobs), to: b)
-            if a < c.virtualJobs && time - lastGroundRemesh > 1.5 {
-                lastGroundRemesh = time
-                ch.formUnion(c.groundChunks)
-                meshRebuild.insert(ObjectIdentifier(p))
-            } else if a < c.virtualJobs {
-                pendingCityRange = (a, b)       // try again shortly
+        if cityRemeshT <= 0, let (a, b) = pendingCityRange, let p = cur, let c = cities[ObjectIdentifier(p)], let v = voxWorlds[p.spec.seed] {
+            cityRemeshT = 0.4
+            if a < c.virtualJobs {
+                // ground work: rebuild the reshaped ground now and then
+                if time - lastGroundRemesh > 1.5 {
+                    lastGroundRemesh = time
+                    pendingCityRange = nil
+                    let site = voxReady.filter { k in
+                        let q = (V3(Float(k.x), Float(k.y), Float(k.z)) + 0.5) * v.chunkM
+                        let (u, w, _) = c.toPlan(q)
+                        return u * u + w * w < (c.radius + 30 * c.S) * (c.radius + 30 * c.S)
+                    }
+                    remesh(site)
+                    meshRebuild.insert(ObjectIdentifier(p))
+                }
+            } else {
+                pendingCityRange = nil
+                let (h0, h1) = c.heightBand(from: a, to: b)
+                let cm = c.bs * 32
+                for k in cityNearReady {
+                    let lo = Float(k.k) * cm
+                    if lo + cm + 0.5 > h0 && lo - 0.5 < h1 { cityNearReady.remove(k) }     // rebuild it
+                }
+                if time - lastFarCityRebuild > 2 {
+                    lastFarCityRebuild = time
+                    for (k, lo, hi) in c.farKeys where hi + c.farCell * 2 > farBand.0 && lo - c.farCell * 2 < max(farBand.1, h1) { cityStructDirty.insert(k) }
+                    farBand = (Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+                } else {
+                    farBand = (min(farBand.0, h0), max(farBand.1, h1))
+                }
             }
-            remesh(ch)
-            if b > c.virtualJobs { cityStructDirty.formUnion(c.chunks(from: max(a, c.virtualJobs), to: b)) }
         }
         updateCityMeshes()
         updateRobots(dt)
     }
 
-    /// Building meshes for the parts of the city outside the real-block area.
+    /// The city's meshes on its own grid: 10 cm around you, coarse cells further away.
     func updateCityMeshes() {
-        guard let p = cur, let c = cities[ObjectIdentifier(p)], let v = voxWorlds[p.spec.seed] else {
+        guard let p = cur, let c = cities[ObjectIdentifier(p)] else {
             if !cityNodes.isEmpty { for (_, n) in cityNodes { n.removeFromParentNode() }; cityNodes.removeAll() }
+            if !cityNear.isEmpty { for (_, n) in cityNear { n.removeFromParentNode() }; cityNear.removeAll(); cityNearReady.removeAll() }
             return
         }
-        if simd_distance(focusPos(), p.center + c.center) > 1500 { return }
+        let g = p.ground()
+        let solid: (V3) -> Bool = { q in let r = simd_length(q); return p.surfR(q / r, g) > r }
+        // far away: coarse cells (cut out where the real blocks are drawn)
         var started = 0
-        for k in cityStructDirty where started < 6 {
+        while started < 4, farBuilding < 6, let k = cityStructDirty.first {
             cityStructDirty.remove(k)
             started += 1
+            farBuilding += 1
+            let cell = c.farCell
             buildQ.async {
-                let m = v.structureMesh(k)
-                let g = v.geometry(m)
+                let m = c.planMesh(k, cell: cell, far: true, solidGround: solid)
+                let geo = self.voxWorlds[p.spec.seed]?.cityGeometry(m, far: true)
                 self.runOnRender {
-                    if let g = g {
-                        let n = self.cityNodes[k] ?? {
-                            let nn = SCNNode()
-                            nn.simdPosition = V3(Float(k.x), Float(k.y), Float(k.z)) * v.chunkM
-                            nn.castsShadow = true
-                            p.node.addChildNode(nn)
-                            self.cityNodes[k] = nn
-                            return nn
-                        }()
-                        n.geometry = g
-                    } else if let n = self.cityNodes[k] { n.removeFromParentNode(); self.cityNodes[k] = nil }
+                    self.farBuilding -= 1
+                    guard self.cities[ObjectIdentifier(p)] === c else { return }
+                    self.place(&self.cityNodes, k, geo, c.origin(k, cell), p)
                 }
             }
         }
-        // hide them where the real blocks already show the city
-        let N = Int32(detailN)
-        for (k, n) in cityNodes {
-            if let cc = cutCenter, vox === v { n.isHidden = !outside(k, cc, N) } else { n.isHidden = false }
+        // near you: 10 cm cells, same area as the real-block terrain
+        guard mode == .walk || simd_distance(focusPos(), p.center + c.center) < c.radius + 60 else { return }
+        let (pu, pv, ph) = c.toPlan(focusPos() - p.center)
+        let cm = c.bs * 32
+        let ci = Int32(floor(pu / cm)), cj = Int32(floor(pv / cm)), ck = Int32(floor(ph / cm))
+        let N = Int32(detailN) + 1
+        var todo: [(PK, Int32)] = []
+        for dk in -N...N { for dj in -N...N { for di in -N...N {
+            let k = PK(i: ci + di, j: cj + dj, k: ck + dk)
+            if cityNearReady.contains(k) || cityNearBuilding[k] != nil { continue }
+            todo.append((k, di * di + dj * dj + dk * dk))
+        } } }
+        todo.sort { $0.1 < $1.1 }
+        for (k, _) in todo.prefix(max(0, 8 - cityNearBuilding.count)) {
+            cityGen += 1
+            let gen = cityGen
+            cityNearBuilding[k] = gen
+            let cell = c.bs
+            buildQ.async {
+                let geo: SCNGeometry? = c.planChunkMayHold(k, cell: cell) ? self.voxWorlds[p.spec.seed]?.cityGeometry(c.planMesh(k, cell: cell, far: false, solidGround: solid), far: false) : nil
+                self.runOnRender {
+                    guard self.cityNearBuilding[k] == gen else { return }
+                    self.cityNearBuilding[k] = nil
+                    guard self.cities[ObjectIdentifier(p)] === c else { return }
+                    self.cityNearReady.insert(k)
+                    self.place(&self.cityNear, k, geo, c.origin(k, cell), p)
+                }
+            }
+        }
+        for (k, n) in cityNear where abs(k.i - ci) > N + 1 || abs(k.j - cj) > N + 1 || abs(k.k - ck) > N + 1 {
+            n.removeFromParentNode(); cityNear[k] = nil; cityNearReady.remove(k)
+        }
+        if cityNearReady.count > 4000 { cityNearReady = cityNearReady.filter { abs($0.i - ci) <= N + 1 && abs($0.j - cj) <= N + 1 && abs($0.k - ck) <= N + 1 } }
+    }
+
+    func place(_ dict: inout [PK: SCNNode], _ k: PK, _ geo: SCNGeometry?, _ origin: V3, _ p: PlanetObj) {
+        if let g = geo {
+            let n = dict[k] ?? {
+                let nn = SCNNode()
+                nn.simdPosition = origin
+                nn.castsShadow = true
+                p.node.addChildNode(nn)
+                return nn
+            }()
+            dict[k] = n
+            n.geometry = g
+        } else if let n = dict[k] {
+            n.removeFromParentNode()
+            dict[k] = nil
         }
     }
 
     func updateRobots(_ dt: Float) {
-        guard let p = cur, let c = cities[ObjectIdentifier(p)], simd_distance(focusPos(), p.center + c.center) < 400 else {
+        guard let p = cur, let c = cities[ObjectIdentifier(p)], simd_distance(focusPos(), p.center + c.center) < c.radius + 600 else {
             if !drones.isEmpty { for d in drones { d.node.removeFromParentNode(); d.beam.removeFromParentNode() }; drones.removeAll() }
             if !haulers.isEmpty { for h in haulers { h.removeFromParentNode() }; haulers.removeAll() }
             return
         }
-        let want = min(settings.robotCount, 40)
+        let want = 40
         while drones.count < want {
             let d = Drone(index: drones.count)
             d.pos = p.center + c.depot + c.up * 3
+            let sc = max(1, min(6, c.S * 0.3))
+            d.node.simdScale = V3(repeating: sc)
             scene.rootNode.addChildNode(d.node)
             scene.rootNode.addChildNode(d.beam)
             drones.append(d)
         }
-        while drones.count > want { let d = drones.removeLast(); d.node.removeFromParentNode(); d.beam.removeFromParentNode() }
         let n = c.done
-        let spread = max(1, Int(Double(settings.robotCount) * settings.robotRate * 2))
+        let lift = max(1.4, c.S * 0.4)
         for (i, d) in drones.enumerated() {
             d.phase += dt
-            var working = false
             if !c.finished {
-                let g = min(c.total - 1, n + i * spread / max(1, drones.count) + Int(d.phase * 3) % max(1, spread / max(1, drones.count)))
-                let cell = p.center + c.cellCenter(g)
-                d.target = cell + c.up * (1.4 + 0.3 * sin(d.phase * 2)) + c.east * (0.6 * cos(d.phase + Float(i)))
-                working = simd_distance(d.pos, d.target) < 3
+                let cell = p.center + c.workPoint(i, d.phase)
+                d.target = cell + c.up * (lift + 0.3 * sin(d.phase * 2)) + c.east * (0.6 * cos(d.phase + Float(i)))
+                let working = simd_distance(d.pos, d.target) < 4 + c.S
                 d.beam.isHidden = !working
                 if working {
                     let v = cell - d.pos
@@ -301,23 +381,26 @@ extension Game {
                     d.beam.simdScale = V3(1, len, 1)
                 }
             } else {
-                // finished: patrol in slow circles over the city
-                let a = d.phase * 0.2 + Float(i) / Float(max(1, drones.count)) * 2 * .pi
-                d.target = p.center + c.center + c.up * (c.padTop + 14 + Float(i % 3) * 2) + c.east * cos(a) * c.radius * 0.8 + c.north * sin(a) * c.radius * 0.8
+                let a = d.phase * 0.1 + Float(i) / Float(drones.count) * 2 * .pi
+                d.target = p.center + c.fromPlan(cos(a) * c.radius * 0.7, sin(a) * c.radius * 0.7, c.maxH * 0.6 + Float(i % 5) * c.S)
                 d.beam.isHidden = true
             }
-            d.pos += (d.target - d.pos) * min(1, dt * 2.2)
+            d.pos += (d.target - d.pos) * min(1, dt * 1.6)
             d.node.simdWorldPosition = d.pos
             let fw = d.target - d.pos
-            d.node.simdWorldOrientation = lookQuat(forward: simd_length(fw) > 0.01 ? fw : c.east, up: c.up)
+            d.node.simdWorldOrientation = lookQuat(forward: simd_length(fw) > 0.01 ? fw : c.east, up: simd_normalize(d.pos - p.center))
         }
         // haulers drive along the road once logistics is built
         let logistics = c.phases.count > 2 && n >= c.phases[2].end
         if logistics && !c.finished && c.road.count >= 2 {
-            while haulers.count < 4 { let h = buildHauler(); scene.rootNode.addChildNode(h); haulers.append(h) }
+            while haulers.count < 6 {
+                let h = buildHauler()
+                h.simdScale = V3(repeating: max(1, min(5, c.S * 0.25)))
+                scene.rootNode.addChildNode(h); haulers.append(h)
+            }
             for (i, h) in haulers.enumerated() {
                 let L = Float(c.road.count - 1)
-                let t = (time * 0.04 + Float(i) / 4).truncatingRemainder(dividingBy: 2)
+                let t = (time * 0.04 * 20 / max(20, Float(c.road.count)) + Float(i) / 6).truncatingRemainder(dividingBy: 2)
                 let s = (t < 1 ? t : 2 - t) * L
                 let k = min(Int(s), c.road.count - 2)
                 let f = s - Float(k)
@@ -336,10 +419,35 @@ extension Game {
         }
     }
 
+    /// Warm lights in the rooms around you when you are inside a tower, and glowing windows at night.
+    func updateCityLights(day: Float) {
+        guard let p = cur, let c = cities[ObjectIdentifier(p)] else {
+            for l in roomLights { l.isHidden = true }
+            return
+        }
+        voxWorlds[p.spec.seed]?.setNight(1 - day)
+        let spots = mode == .walk ? c.roomLights(pPos - p.center) : []
+        while roomLights.count < 3 {
+            let l = SCNLight()
+            l.type = .omni
+            l.color = NSColor(srgbRed: 1, green: 0.85, blue: 0.62, alpha: 1)
+            l.intensity = 110
+            l.attenuationStartDistance = 1
+            l.attenuationEndDistance = 9
+            l.castsShadow = false
+            let n = SCNNode(); n.light = l
+            scene.rootNode.addChildNode(n)
+            roomLights.append(n)
+        }
+        for (i, l) in roomLights.enumerated() {
+            if i < spots.count { l.isHidden = false; l.simdWorldPosition = p.center + spots[i] } else { l.isHidden = true }
+        }
+    }
+
     func cityPanelText() -> String? {
-        guard let p = cur, let c = cities[ObjectIdentifier(p)], simd_distance(focusPos(), p.center + c.center) < 600 else { return nil }
+        guard let p = cur, let c = cities[ObjectIdentifier(p)], simd_distance(focusPos(), p.center + c.center) < c.radius + 800 else { return nil }
         let n = c.done
-        var s = "🏙️ SNOWFLAKE CITY · \(settings.robotCount) robots\n"
+        var s = "🏙️ SNOWFLAKE CITY · \(Int(c.radius * 2)) m · \(robotsFor(c).formatted()) robots\n"
         for (i, ph) in c.phases.enumerated() {
             let size = max(1, ph.end - ph.start)
             let pct = Int(Double(min(max(0, n - ph.start), size)) / Double(size) * 100)

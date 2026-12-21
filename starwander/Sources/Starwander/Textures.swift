@@ -335,3 +335,86 @@ func ringGeometry(inner: Float, outer: Float, segments: Int = 160) -> SCNGeometr
         }
     }
 }
+
+// MARK: - Building textures (grey detail; the block colour tints them). One texture = `tile` metres of wall.
+
+final class BuildingTex {
+    static let shared = BuildingTex()
+    let images: [UInt8: NSImage]
+    static let tile: [UInt8: Float] = [CONCRETE: 2, METAL: 2, GLASS: 2, WOOD: 1, CARPET: 1, CARPET2: 1, PAINT: 2, PLANTB: 1, LIGHTB: 1, PAVER: 2]
+
+    private init() {
+        let S = 512
+        let nz = Noise(seed: 4242)
+        func fbm2(_ x: Float, _ y: Float, _ o: Int, _ f: Float) -> Float { nz.fbm(V3(x * f, y * f, 0.37), octaves: o) }
+        var im: [UInt8: NSImage] = [:]
+        // concrete: 1 m panels with joints and small speckles
+        im[CONCRETE] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            var g = 0.86 + 0.08 * fbm2(u, v, 5, 9) + 0.05 * nz.noise(u * 220, v * 220, 1)
+            let jx = min(abs((u * 2).truncatingRemainder(dividingBy: 1)), 1 - (u * 2).truncatingRemainder(dividingBy: 1))
+            let jy = min(abs((v * 2).truncatingRemainder(dividingBy: 1)), 1 - (v * 2).truncatingRemainder(dividingBy: 1))
+            if min(jx, jy) < 0.006 { g *= 0.62 }
+            return V4(g, g, g, 1)
+        })
+        // glass: panes with frames every metre, a soft sky reflection
+        im[GLASS] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let fu = (u * 2).truncatingRemainder(dividingBy: 1), fv = (v * 2).truncatingRemainder(dividingBy: 1)
+            if min(fu, 1 - fu) < 0.025 || min(fv, 1 - fv) < 0.025 { return V4(0.32, 0.33, 0.36, 1) }
+            let refl = 0.75 + 0.35 * (1 - fv) + 0.08 * fbm2(u, v, 3, 3)
+            let streak = max(0, 1 - abs(fu - fv * 0.5 - 0.3) * 8) * 0.25
+            return V4(refl * 0.85 + streak, refl * 0.92 + streak, refl + streak, 1)
+        })
+        // brushed metal
+        im[METAL] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let g = 0.8 + 0.12 * nz.noise(u * 4, v * 400, 2) + 0.06 * fbm2(u, v, 3, 6)
+            let bolt = (abs((u * 4).truncatingRemainder(dividingBy: 1) - 0.5) < 0.02 && abs((v * 4).truncatingRemainder(dividingBy: 1) - 0.5) < 0.02) ? 0.5 : 1
+            return V4(g * Float(bolt), g * Float(bolt), g * Float(bolt), 1)
+        })
+        // wood grain
+        im[WOOD] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let warp = fbm2(u, v, 4, 3) * 2
+            let ring = 0.5 + 0.5 * sin((u * 40 + warp * 6) )
+            let g = 0.72 + 0.25 * ring + 0.06 * nz.noise(u * 300, v * 20, 4)
+            let plank = (v * 6).truncatingRemainder(dividingBy: 1) < 0.02 ? 0.55 : 1
+            return V4(g * Float(plank), g * 0.95 * Float(plank), g * 0.9 * Float(plank), 1)
+        })
+        // carpet fabric
+        let carpet = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let weave = 0.5 + 0.5 * sin(u * 600) * sin(v * 600)
+            let g = 0.8 + 0.1 * weave + 0.1 * fbm2(u, v, 4, 12)
+            return V4(g, g, g, 1)
+        })
+        im[CARPET] = carpet; im[CARPET2] = carpet
+        // plaster paint with a skirting board at the bottom of each 2 m tile... (subtle)
+        im[PAINT] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let g = 0.93 + 0.05 * fbm2(u, v, 5, 14)
+            return V4(g, g, g, 1)
+        })
+        im[PLANTB] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let leaf = 0.5 + 0.5 * nz.noise(u * 30, v * 30, 5)
+            let g = 0.55 + 0.5 * leaf * leaf
+            return V4(g * 0.85, g, g * 0.8, 1)
+        })
+        im[LIGHTB] = carpet
+        // stone paving: 50 cm tiles in a running bond, each a slightly different shade
+        im[PAVER] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S) * 4, v = Float(y) / Float(S) * 4
+            let row = floor(v)
+            let uu = u + (Int(row) % 2 == 0 ? 0 : 0.5)
+            let cx = floor(uu)
+            let fu = uu - cx, fv = v - row
+            if fu < 0.03 || fu > 0.97 || fv < 0.03 || fv > 0.97 { return V4(0.5, 0.48, 0.46, 1) }
+            let t = hashF(Int(cx), Int(row), 9, 77)
+            let g = 0.8 + 0.18 * t + 0.06 * fbm2(u / 4, v / 4, 4, 20)
+            return V4(g, g * 0.98, g * 0.95, 1)
+        })
+        images = im
+    }
+}

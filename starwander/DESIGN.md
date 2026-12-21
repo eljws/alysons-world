@@ -318,3 +318,7 @@ Changes apply straight away, so their effect can be watched live (for example: s
   - **Saved** as the blueprint parameters + one counter (about 160 bytes). Robots keep working while you're away (lazy time).
   - **Seen from far away:** the buildings have their own meshes outside the real-block area.
   - **Admin:** number of robots, blocks per robot per game second, city radius, and cancel.
+- **Big cities as an equation.** A city of any size (default 800 m across) is built from one blueprint function. A block is built when its place in the order (phase → height layer → angle) comes before the progress counter, so nothing per block is stored.
+  - **Shape:** the city is laid on the sphere and follows the planet's curve. Towers are sized by fractal level, up to 360 m.
+  - **Interiors:** a stair core with a walkable spiral staircase, 8 m rooms with doorways, carpets, tables, beds, plants and ceiling lights, and windows that glow at night.
+  - **Its own block grid:** the city is drawn on a grid aligned with it (bent along the curve), at 10 cm near you and 2 m far away, with textured physical materials (concrete panels, framed glass, brushed metal, wood, carpet, plaster, stone paving) and corner shading.

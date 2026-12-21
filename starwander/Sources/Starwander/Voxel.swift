@@ -8,7 +8,8 @@ let TOP: UInt8 = 1
 let SOIL: UInt8 = 2
 let ROCK: UInt8 = 3
 let SAND: UInt8 = 4
-let MAT_NAMES: [UInt8: String] = [TOP: "Turf", SOIL: "Soil", ROCK: "Rock", SAND: "Sand", 5: "Concrete", 6: "Metal", 7: "Glass", 8: "Light"]
+let MAT_NAMES: [UInt8: String] = [TOP: "Turf", SOIL: "Soil", ROCK: "Rock", SAND: "Sand", 5: "Concrete", 6: "Metal", 7: "Glass", 8: "Light",
+                                  9: "Wood", 10: "Carpet", 11: "Plant", 12: "Carpet", 13: "Paint"]
 
 /// A chunk of 32 × 32 × 32 blocks, addressed in the planet's own (unrotated) axes.
 struct CK: Hashable { var x: Int32; var y: Int32; var z: Int32 }
@@ -29,6 +30,7 @@ struct VoxMesh {
     var uv: [Float] = []
     var idx: [UInt32] = []
     var idxLight: [UInt32] = []
+    var byMat: [UInt8: [UInt32]] = [:]
     var count: Int { pos.count / 3 }
 }
 
@@ -40,7 +42,11 @@ final class VoxelWorld {
     let fileURL: URL
     let material = SCNMaterial()
     let lightMaterial = SCNMaterial()
+    let farMaterial = SCNMaterial()
+    let farLight = SCNMaterial()
     var city: CityPlan?
+    private(set) var cityMats: [UInt8: SCNMaterial] = [:]
+    private(set) var cityFarMats: [UInt8: SCNMaterial] = [:]
     private var diffs: [CK: ChunkDiff] = [:]
     private let lock = NSLock()
     private(set) var dirty = false
@@ -70,6 +76,58 @@ final class VoxelWorld {
         lightMaterial.diffuse.contents = NSColor.black
         lightMaterial.emission.contents = NSColor(srgbRed: 1, green: 0.85, blue: 0.55, alpha: 1)
         lightMaterial.emission.intensity = 4
+        // the far-away city: same look, but cut out where the real blocks are drawn
+        farMaterial.lightingModel = .physicallyBased
+        farMaterial.diffuse.contents = DetailTex.shared.diffuse
+        farMaterial.roughness.contents = NSNumber(value: 0.85)
+        farMaterial.shaderModifiers = [.fragment: TERRAIN_MOD]
+        farLight.lightingModel = .constant
+        farLight.diffuse.contents = NSColor.black
+        farLight.emission.contents = NSColor(srgbRed: 1, green: 0.85, blue: 0.55, alpha: 1)
+        farLight.emission.intensity = 4
+        farLight.shaderModifiers = [.fragment: TERRAIN_MOD]
+        for m in [farMaterial, farLight] {
+            setV4(m, "cutMin", V4(1e9, 1e9, 1e9, 0)); setV4(m, "cutMax", V4(-1e9, -1e9, -1e9, 0))
+            setV4(m, "fogColor", V4(0, 0, 0, 1)); setV4(m, "fogParams", V4(100, 200, 0, 0))
+        }
+        planet.cutMats += [farMaterial, farLight]
+        planet.mats.append(farMaterial)
+        // building materials: real textures and physical properties per material
+        for m in [CONCRETE, METAL, GLASS, LIGHTB, WOOD, CARPET, CARPET2, PLANTB, PAINT, PAVER] {
+            for far in [false, true] {
+                let mt = SCNMaterial()
+                if m == LIGHTB {
+                    mt.lightingModel = .constant
+                    mt.diffuse.contents = NSColor.black
+                    mt.emission.contents = NSColor(srgbRed: 1, green: 0.86, blue: 0.6, alpha: 1)
+                    mt.emission.intensity = 4
+                } else {
+                    mt.lightingModel = .physicallyBased
+                    mt.diffuse.contents = BuildingTex.shared.images[m]
+                    mt.diffuse.wrapS = .repeat; mt.diffuse.wrapT = .repeat
+                    mt.diffuse.mipFilter = .linear
+                    let t = 1 / (BuildingTex.tile[m] ?? 2)
+                    mt.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(t), CGFloat(t), 1)
+                    let (rough, metal): (Float, Float) = m == GLASS ? (0.06, 0.65) : m == METAL ? (0.32, 0.85) : m == WOOD ? (0.55, 0) : m == PAINT ? (0.8, 0) : (0.85, 0)
+                    mt.roughness.contents = NSNumber(value: rough)
+                    mt.metalness.contents = NSNumber(value: metal)
+                    if m == GLASS {
+                        mt.emission.contents = NSColor(srgbRed: 1, green: 0.78, blue: 0.45, alpha: 1)    // lit windows at night
+                        mt.emission.intensity = 0
+                    }
+                }
+                mt.shaderModifiers = [.fragment: far ? TERRAIN_MOD : FOG_MOD]
+                setV4(mt, "fogColor", V4(0, 0, 0, 1)); setV4(mt, "fogParams", V4(100, 200, 0, 0))
+                if far {
+                    setV4(mt, "cutMin", V4(1e9, 1e9, 1e9, 0)); setV4(mt, "cutMax", V4(-1e9, -1e9, -1e9, 0))
+                    planet.cutMats.append(mt)
+                    cityFarMats[m] = mt
+                } else {
+                    cityMats[m] = mt
+                }
+                planet.mats.append(mt)
+            }
+        }
     }
 
     // MARK: Formula and differences
@@ -163,7 +221,7 @@ final class VoxelWorld {
 
     func classify(_ c: CK) -> Kind {
         lock.lock(); let has = diffs[c] != nil; lock.unlock()
-        if has || city?.hasChunk(c) == true { return .surface }
+        if has { return .surface }
         let s = chunkM
         let o = V3(Float(c.x), Float(c.y), Float(c.z)) * s
         let margin = s * 0.9 + 0.6
@@ -212,16 +270,7 @@ final class VoxelWorld {
             }
         }
         // lay the city's finished jobs, then the differences, of this chunk and its 6 neighbours over the formula
-        if let cp = city {
-            for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
-                for (i, m) in cp.doneCells(CK(x: c.x + d.x, y: c.y + d.y, z: c.z + d.z)) {
-                    let ii = Int(i)
-                    let lx = ii % CS + Int(d.x) * CS, ly = (ii / CS) % CS + Int(d.y) * CS, lz = ii / (CS * CS) + Int(d.z) * CS
-                    if lx < -1 || ly < -1 || lz < -1 || lx > CS || ly > CS || lz > CS { continue }
-                    pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)] = m
-                }
-            }
-        }
+
         lock.lock()
         var snaps: [(SIMD3<Int32>, [UInt16: UInt8])] = []
         for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
@@ -239,37 +288,12 @@ final class VoxelWorld {
         return emit(pad, c)
     }
 
-    /// Only the city's buildings (no ground): drawn beyond the real-block area so you can see the city from far away.
-    func structureMesh(_ c: CK) -> VoxMesh {
-        guard let cp = city else { return VoxMesh() }
-        let CS = Int(VoxelWorld.CS)
-        let P = CS + 2
-        var pad = [UInt8](repeating: 0, count: P * P * P)
-        for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
-            for (i, m) in cp.doneStructure(CK(x: c.x + d.x, y: c.y + d.y, z: c.z + d.z)) {
-                let ii = Int(i)
-                let lx = ii % CS + Int(d.x) * CS, ly = (ii / CS) % CS + Int(d.y) * CS, lz = ii / (CS * CS) + Int(d.z) * CS
-                if lx < -1 || ly < -1 || lz < -1 || lx > CS || ly > CS || lz > CS { continue }
-                pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)] = m
-            }
-        }
-        // the ground under the buildings counts as solid, so their bottoms aren't drawn
-        let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
-        let g = planet.ground()
-        for zi in 0..<P { for yi in 0..<P { for xi in 0..<P where pad[zi * P * P + yi * P + xi] == AIR {
-            if xi == 0 || yi == 0 || zi == 0 || xi == P - 1 || yi == P - 1 || zi == P - 1 {
-                if baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1, g) != AIR { pad[zi * P * P + yi * P + xi] = 255 }
-            }
-        } } }
-        return emit(pad, c, skip: 255)
-    }
-
-    private func emit(_ pad: [UInt8], _ c: CK, skip: UInt8 = 250) -> VoxMesh {
+    private func emit(_ pad: [UInt8], _ c: CK, skip: UInt8 = 250, cell: Float? = nil) -> VoxMesh {
         let CS = Int(VoxelWorld.CS)
         let P = CS + 2
         let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
         var out = VoxMesh()
-        let bs = self.bs
+        let bs = cell ?? self.bs
         let seed = planet.spec.seed
         for lz in 0..<CS {
             for ly in 0..<CS {
@@ -301,6 +325,11 @@ final class VoxelWorld {
                         case METAL: col = V3(0.16, 0.18, 0.22)
                         case GLASS: col = V3(0.18, 0.42, 0.62)
                         case LIGHTB: col = V3(1, 1, 1)
+                        case WOOD: col = V3(0.5, 0.32, 0.18)
+                        case CARPET: col = V3(0.55, 0.14, 0.17)
+                        case CARPET2: col = V3(0.18, 0.3, 0.55)
+                        case PLANTB: col = V3(0.16, 0.5, 0.18)
+                        case PAINT: col = V3(0.86, 0.83, 0.76)
                         default: col = rockC
                         }
                         let hv = hashF(Int(gx), Int(gy), Int(gz), seed)
@@ -329,7 +358,35 @@ final class VoxelWorld {
         return out
     }
 
-    func geometry(_ m: VoxMesh) -> SCNGeometry? {
+    /// City meshes: one part per material, each with its own textured material.
+    func cityGeometry(_ m: VoxMesh, far: Bool) -> SCNGeometry? {
+        if m.count == 0 || m.byMat.isEmpty { return nil }
+        let g0 = m.pos.withUnsafeBufferPointer { pp in
+            m.nor.withUnsafeBufferPointer { np in
+                m.col.withUnsafeBufferPointer { cp in
+                    m.uv.withUnsafeBufferPointer { up in
+                        buildGeometry(pos: pp.baseAddress!, nor: np.baseAddress!, col: cp.baseAddress!, uv: up.baseAddress!, count: m.count, indices: [0, 0, 0])
+                    }
+                }
+            }
+        }
+        var els: [SCNGeometryElement] = []
+        var mats: [SCNMaterial] = []
+        for (mat, idx) in m.byMat.sorted(by: { $0.key < $1.key }) where !idx.isEmpty {
+            els.append(idx.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: idx.count / 3, bytesPerIndex: 4) })
+            mats.append((far ? cityFarMats[mat] : cityMats[mat]) ?? material)
+        }
+        let g = SCNGeometry(sources: g0.sources, elements: els)
+        g.materials = mats
+        return g
+    }
+
+    /// Windows glow at night.
+    func setNight(_ n: Float) {
+        for m in [cityMats[GLASS], cityFarMats[GLASS]] { m?.emission.intensity = CGFloat(n * 1.6) }
+    }
+
+    func geometry(_ m: VoxMesh, far: Bool = false) -> SCNGeometry? {
         if m.count == 0 { return nil }
         let g = m.pos.withUnsafeBufferPointer { pp in
             m.nor.withUnsafeBufferPointer { np in
@@ -341,13 +398,13 @@ final class VoxelWorld {
             }
         }
         if m.idxLight.isEmpty {
-            g.materials = [material]
+            g.materials = [far ? farMaterial : material]
             return g
         }
         // a second part for glowing light blocks
         let el = m.idxLight.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: m.idxLight.count / 3, bytesPerIndex: 4) }
         let g2 = SCNGeometry(sources: g.sources, elements: g.elements + [el])
-        g2.materials = [material, lightMaterial]
+        g2.materials = far ? [farMaterial, farLight] : [material, lightMaterial]
         return g2
     }
 
@@ -396,6 +453,7 @@ final class VoxelWorld {
             if simd_distance(c, center) > r { continue }
             let m = mat(x, y, z)
             if m == AIR { continue }
+            if city?.contains(SIMD3(x, y, z)) == true { continue }      // the robots' city can't be dug (yet)
             if set(x, y, z, AIR, time: time) {
                 got[m, default: 0] += 1
                 VoxelWorld.touched(x, y, z, into: &ch)
