@@ -63,6 +63,20 @@ There isn't one formula. It's a ladder of levels, each stored only where it isn'
 - **Speed.** Each block is computed as a sum over levels, so the results are cached per chunk and the cache is cleared when a level in that area changes.
 - **Game mechanic.** The finest level a civilisation can write is a technology level. Early robots only write L0/L1, so detailed cities stay messy and expensive. Advanced ones write L2, which stores complex cities cheaply. Progress means better compression of the world.
 
+### Who controls granularity
+
+Three controls work together:
+
+1. **Admin panel sets the limits.** For each level: detail, tile size, block size, real-block view distance, and the threshold for deleting faded tiles, each with a *finest allowed* value and a *default*.
+2. **Progression unlocks finer levels.** The player starts with L1 shapes plus single blocks, unlocks L2 in mid game, and very fine equation detail late. The player picks the granularity for **each thing they build**. Finer looks better but costs more in the game (energy or crystals to "write" it), so storage becomes a game resource. Robots and people use their technology or culture level the same way.
+3. **Hardware check.**
+   - On first start, a 1-second benchmark measures how fast this Mac meshes blocks, its CPU cores, its memory and its graphics memory (Metal `recommendedMaxWorkingSetSize`).
+   - For any setting, the game estimates frame time, memory and storage, and shows 🟢 smooth, 🟡 may stutter or 🔴 unlikely to run smoothly, with the reason.
+   - The player gets a warning before choosing a level their Mac probably can't handle.
+   - If the frame rate still drops, the real-block view distance shrinks a little automatically. Saved data is never affected.
+
+The granularity actually used is `min(admin limit, unlocked by player or process, hardware-safe)`. The admin can override the hardware limit for testing.
+
 ## 2. Blocks
 
 - **Size: 10 cm** (one tenth of a Minecraft block). That's 1,000 blocks in a cubic metre. 5 cm would be 8 times more blocks to store and draw, so 10 cm is the recommended start. The voxel engine can use any size, so it can be tried later.
@@ -190,9 +204,10 @@ For now, every rule's numbers are set by a "system administrator" panel rather t
 | Time | Game speed (game hours per real minute), pause world time, jump forward by X days (to test) |
 | Abandonment | Time to abandoned, ruin, overgrown and reclaimed; material lifetimes; how much material is lost when it returns to the ground |
 | Processes | For each process (erosion, robots, later people): speed, order of work, finest formula level it can write, material rules, strength |
-| Formula granularity | Number of levels; detail and tile size of L0, L1, L2; block size; the threshold for deleting a faded tile |
+| Formula granularity | Number of levels; detail and tile size of L0, L1, L2; block size; real-block view distance; faded-tile threshold. Each has a finest allowed value and a default, with a 🟢/🟡/🔴 hardware estimate |
 | Re-compression | On or off, how often it runs, minimum saving needed before the formula changes |
 | Robots | Work rates, spread speed across the universe, robot technology level (finest formula level they can write) |
+| Hardware | Benchmark result, cores, memory, graphics memory, predicted frame time for the current settings, override switch |
 | Storage | Live readout: bytes per level, number of differences, save size, entropy meter |
 
 Changes apply straight away, so their effect can be watched live (for example: set "reclaimed" to 2 minutes and watch a city crumble).
