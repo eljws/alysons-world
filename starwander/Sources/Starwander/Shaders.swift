@@ -13,6 +13,22 @@ ff = ff * ff * (3.0 - 2.0 * ff) * fogParams.z;
 _output.color.rgb = mix(_output.color.rgb, fogColor.rgb * _output.color.a, ff);
 """
 
+/// Smooth terrain: hidden inside the box where real blocks are drawn, then fog.
+let TERRAIN_MOD = """
+#pragma arguments
+float4 fogColor;
+float4 fogParams;
+float4 cutMin;
+float4 cutMax;
+#pragma body
+float3 wpos = (scn_frame.inverseViewTransform * float4(_surface.position, 1.0)).xyz;
+if (all(wpos >= cutMin.xyz) && all(wpos <= cutMax.xyz)) { discard_fragment(); }
+float fd = length(_surface.position);
+float ff = clamp((fd - fogParams.x) / max(fogParams.y - fogParams.x, 1.0), 0.0, 1.0);
+ff = ff * ff * (3.0 - 2.0 * ff) * fogParams.z;
+_output.color.rgb = mix(_output.color.rgb, fogColor.rgb * _output.color.a, ff);
+"""
+
 /// Water: sky reflection at grazing angles, then fog.
 let WATER_MOD = """
 #pragma arguments

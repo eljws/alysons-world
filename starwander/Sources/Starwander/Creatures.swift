@@ -71,7 +71,7 @@ func buildCreature(_ s: Species) -> SCNNode {
 
     if s.spots {
         let spg = SCNSphere(radius: 0.08); spg.segmentCount = 8; spg.materials = [am]
-        var r = RNG(seed: UInt64(s.key.hashValue & 0xFFFF))
+        var r = RNG(seed: UInt64(s.index) &* 977 &+ UInt64(s.size * 1000))
         for _ in 0..<6 {
             let a = r.range(-1.2, 1.2), z = r.range(-0.6, 0.6)
             let p = V3(sin(a) * 0.42, cos(a) * 0.36, z * 0.5 * s.stretch) * sz

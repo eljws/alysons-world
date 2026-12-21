@@ -40,6 +40,12 @@ final class GameView: SCNView {
         g.input.lmb = true
     }
     override func mouseUp(with e: NSEvent) { game?.input.lmb = false }
+    override func rightMouseDown(with e: NSEvent) {
+        guard let g = game, !g.paused else { return }
+        if !locked { lock(true) }
+        g.input.rmb = true
+    }
+    override func rightMouseUp(with e: NSEvent) { game?.input.rmb = false }
     override func mouseMoved(with e: NSEvent) { if locked { game?.input.mouse(e.deltaX, e.deltaY) } }
     override func mouseDragged(with e: NSEvent) { if locked { game?.input.mouse(e.deltaX, e.deltaY) } }
     override func rightMouseDragged(with e: NSEvent) { if locked { game?.input.mouse(e.deltaX, e.deltaY) } }
@@ -54,6 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
+        let adm = NSMenuItem(title: "Admin…", action: #selector(openAdmin), keyEquivalent: ",")
+        adm.target = self
+        appMenu.addItem(adm)
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Starwander", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         NSApp.mainMenu = menu
@@ -69,14 +79,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         game = Game(view: view)
         view.game = game
         NSApp.activate(ignoringOtherApps: true)
+        if let path = ProcessInfo.processInfo.environment["SW_ADMIN_SHOT"] {
+            openAdmin()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                guard let v = self.admin?.window.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+                v.cacheDisplay(in: v.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                print("admin shot saved")
+            }
+        }
+    }
+
+    var admin: AdminWindow?
+
+    @objc func openAdmin() {
+        if admin == nil { admin = AdminWindow(game: game) }
+        (window.contentView as? GameView)?.lock(false)
+        admin?.show()
     }
 
     func windowDidResignKey(_ notification: Notification) {
         guard let v = window.contentView as? GameView else { return }
         if game.env["SW_SHOT"] != nil { return }
         v.lock(false)
-        if !game.paused { game.pause() }
+        // keep the world running while the admin panel is in front, so changes can be watched live
+        DispatchQueue.main.async {
+            if NSApp.keyWindow === self.admin?.window { return }
+            if !self.game.paused { self.game.pause() }
+        }
     }
+
+    func applicationWillTerminate(_ notification: Notification) { game.saveAll() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

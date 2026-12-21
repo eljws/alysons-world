@@ -209,6 +209,7 @@ final class PlanetObj {
     let node = SCNNode()
     var mats: [SCNMaterial] = []
     var waterMat: SCNMaterial?
+    var terrainMat: SCNMaterial?
     var waterNode: SCNNode?
     var cloudNode: SCNNode?
     var atmoMat: SCNMaterial?
@@ -243,7 +244,10 @@ final class PlanetObj {
         tm.normal.intensity = 0.9
         tm.roughness.contents = NSNumber(value: 0.92)
         tm.metalness.contents = NSNumber(value: 0.0)
-        tm.shaderModifiers = [.fragment: FOG_MOD]
+        tm.shaderModifiers = [.fragment: TERRAIN_MOD]
+        setV4(tm, "cutMin", V4(1e9, 1e9, 1e9, 0))
+        setV4(tm, "cutMax", V4(-1e9, -1e9, -1e9, 0))
+        terrainMat = tm
         mats.append(tm)
 
         let high = surf.mesh(res: surf.N)

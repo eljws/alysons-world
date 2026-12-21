@@ -8,6 +8,9 @@ final class HUD {
     let hint = SKLabelNode()
     let prompt = SKLabelNode()
     let stats = SKLabelNode()
+    let perf = SKLabelNode()
+    let perfBG = SKSpriteNode(color: NSColor(white: 0, alpha: 0.45), size: CGSize(width: 10, height: 36))
+    let world = SKLabelNode()
     let cross = SKShapeNode(circleOfRadius: 3)
     let card = SKNode()
     let cardBG: SKShapeNode
@@ -42,7 +45,13 @@ final class HUD {
         prompt.fontColor = NSColor(srgbRed: 1, green: 0.95, blue: 0.6, alpha: 1)
         stats.fontSize = 16; stats.verticalAlignmentMode = .bottom
         cross.strokeColor = NSColor(white: 1, alpha: 0.85); cross.lineWidth = 1.5; cross.fillColor = .clear
-        for n in [info, inv, hint, prompt, stats, cross] as [SKNode] { scene.addChild(n) }
+        for l in [perf, world] {
+            l.fontName = "Menlo-Bold"; l.fontSize = 12; l.horizontalAlignmentMode = .left; l.verticalAlignmentMode = .bottom
+            l.fontColor = NSColor(srgbRed: 0.7, green: 1, blue: 0.75, alpha: 0.9)
+        }
+        world.fontColor = NSColor(srgbRed: 0.75, green: 0.88, blue: 1, alpha: 0.9)
+        perfBG.anchorPoint = .zero
+        for n in [perfBG, info, inv, hint, prompt, stats, cross, perf, world] as [SKNode] { scene.addChild(n) }
 
         cardBG.fillColor = NSColor(srgbRed: 0.05, green: 0.08, blue: 0.16, alpha: 0.85)
         cardBG.strokeColor = NSColor(srgbRed: 0.4, green: 0.85, blue: 1, alpha: 0.9)
@@ -102,6 +111,9 @@ final class HUD {
         info.position = CGPoint(x: 22, y: s.height - 18)
         inv.position = CGPoint(x: s.width - 22, y: s.height - 18)
         hint.position = CGPoint(x: s.width / 2, y: 14)
+        perf.position = CGPoint(x: 14, y: 54)
+        world.position = CGPoint(x: 14, y: 36)
+        perfBG.position = CGPoint(x: 6, y: 32)
         prompt.position = CGPoint(x: s.width / 2, y: s.height * 0.3)
         stats.position = CGPoint(x: s.width / 2, y: 44)
         cross.position = CGPoint(x: s.width / 2, y: s.height / 2)
@@ -128,6 +140,8 @@ final class HUD {
 
     func update(_ dt: Float) {
         layout()
+        perfBG.isHidden = perf.isHidden
+        perfBG.size = CGSize(width: max(perf.frame.width, world.isHidden ? 0 : world.frame.width) + 16, height: world.isHidden ? 20 : 38)
         if cardTimer > 0 {
             cardTimer -= dt
             card.alpha = CGFloat(min(1, cardTimer * 2, (5 - cardTimer) * 4 + 0.3))

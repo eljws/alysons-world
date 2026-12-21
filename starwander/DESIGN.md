@@ -143,6 +143,48 @@ Anything that changes the world is a **process** that moves it towards a target.
 
 **Jobs come from comparing target and world.** The job list for an area is `Target(x) ≠ World(x)`, sorted by priority (supports first, then closest to a depot). It's never stored, just recomputed for a chunk. A robot "claims" a job, travels, works and finishes. Materials are conserved: what a builder places must have been mined and hauled.
 
+## 5b. Replicating, mining and recycling robots (design to think through)
+
+These three have to work as one economy, or the robots either do nothing or fill the universe. Proposal:
+
+**Everything is made of blocks.** A robot is built from mined blocks: for example a cleaner costs 40 metal and 10 crystal. When it breaks or is no longer needed, it is **recycled** back into those blocks. Nothing appears from nowhere and nothing disappears: the material loop is closed.
+
+**Replication follows a growth curve, so it can be fast-forwarded.** A robot colony on a planet grows with the logistic curve
+
+```
+N(t) = K / (1 + ((K − N0) / N0) · e^(−r·t))
+```
+
+- `r` is the replication speed: how fast a factory builds a copy from mined material.
+- `K` is the carrying capacity: limited by the planet's minable resources, its energy (sunlight, crystals) and an **admin cap**.
+- Because the formula has an exact answer, a colony can be fast-forwarded over any gap without simulating each robot. The total mining done is the integral of `N(t)`, which also has an exact answer.
+
+**Mining is always tied to a Plan.**
+- Robots never dig at random. A mine is a Plan ("pit of this shape here"), so its hole is re-compressed into a cheap equation and not millions of differences.
+- What gets mined is decided by `material(x)` inside the pit, so the yield is known in advance.
+
+**Recycling closes every loop:**
+- Abandoned robot structures (and later people's) decay into ore hills (section 8b). That's slow recycling done by nature.
+- Recycler robots do the same quickly. They take apart unmaintained or unwanted structures and haul the blocks to factories.
+- A dead or retired robot becomes raw blocks again.
+
+**Roles and limits:**
+
+| Robot | Needs | Makes | Limit |
+| --- | --- | --- | --- |
+| Miner | Energy, a mine Plan | Raw blocks | Pit size, yield |
+| Hauler | Energy | Moves blocks | Carry size, speed (small drones up to big crawlers) |
+| Factory | Blocks, energy | New robots (replication), parts | Build time `1/r` |
+| Builder | Blocks | Builds Plans | Work rate |
+| Recycler | Energy | Raw blocks from old structures | Work rate |
+| Cleaner | Energy | Fewer differences (re-compression) | Work rate |
+
+**Open questions:**
+1. Can replication ever run out of control? (Suggestion: never above `K`; the admin sets the cap.)
+2. Do robots need energy, and what kind (sunlight, crystals)? That decides which planets they like.
+3. Can the player's own robots and the singularity's robots compete for the same resources?
+4. How visible should hauling be: real little robots carrying blocks near the player, counters everywhere else?
+
 ## 6. Cities made of equations
 
 A Plan is a small tree of maths shapes, built up the way 3D artists combine solids:
@@ -214,10 +256,23 @@ Changes apply straight away, so their effect can be watched live (for example: s
 
 ## 9. Build order
 
-1. **Admin panel + settings file** (empty groups fill in as features arrive).
-2. **Voxel planet:** the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
-3. **Target vs world:** the entropy meter, little cleaner robots, natural weathering of loose blocks, lazy fast-forward when you return.
+1. ✅ **Admin panel + settings file**, hardware benchmark and FPS/CPU/RAM/GPU readout.
+2. ✅ **Voxel planet** (first version, see below): the 3D density function, 10 cm chunks near the player with coarser rings further out, mine and place blocks, save and load the differences. *(The foundation: everything else needs it.)*
+3. **Target vs world** (erosion ✅ done; robots and the entropy meter next): the entropy meter, little cleaner robots, natural weathering of loose blocks, lazy fast-forward when you return.
 4. **Plans and builders:** the shape-and-operation system, miner, hauler and builder robots, materials conserved.
 5. **Spreading:** robot civilisation arrival times across the universe, beacons, machine cities from style equations.
 6. **Progression:** unlocking shapes and operations, factories, and the player designing cities.
 7. **Later:** how robots and living creatures affect each other.
+
+## What is built so far
+
+- **10 cm blocks** around the player. The range is set by the admin and by progression (key **G**). Beyond it, the smooth planet. The smooth ground is cut out exactly where real blocks are drawn, and the cut only moves once every block chunk inside it is ready, so no holes show.
+- **Formula + differences.** Each block is `difference ?? formula(x)`. Differences are absolute values. A difference that equals the formula is deleted at once.
+- **Dig and build** with a ball brush (left and right click, or R2 and L2). Brush sizes and detail ranges unlock with builder levels.
+- **Erosion** is the first process. Each difference has a lifetime from `hash(position)` × the half-life × material factors. The same check runs live every 2 seconds and when catching up after time away, so both give identical results (tested: two runs of "+30 days" both left exactly 645 of 908 blocks).
+- **Saving:**
+  - `universe.json` holds the player, inventory, progress and game time.
+  - `systems/<n>/<planet>.vox` holds one planet's differences, compressed with LZFSE: 908 changed blocks took 2.8 KB, and 131 bytes after a year of erosion.
+  - It saves every 20 seconds, when paused, and on quit.
+- **Admin panel** (Cmd+,): all settings, live stats, jump forward in time, reset a planet, and hardware traffic lights.
+- **On screen:** FPS, CPU, RAM, GPU busy and GPU memory, plus a **world storage metric**: changed blocks, the universe save size, and how big the planet would be as raw blocks.

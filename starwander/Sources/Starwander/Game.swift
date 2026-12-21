@@ -9,6 +9,7 @@ final class Input {
     private var pressed = Set<UInt16>()
     private var mdx: Float = 0, mdy: Float = 0
     var lmb = false
+    var rmb = false
     var shift = false
 
     func keyDown(_ k: UInt16, repeat r: Bool) {
@@ -16,19 +17,21 @@ final class Input {
     }
     func keyUp(_ k: UInt16) { lock.lock(); keys.remove(k); lock.unlock() }
     func mouse(_ dx: CGFloat, _ dy: CGFloat) { lock.lock(); mdx += Float(dx); mdy += Float(dy); lock.unlock() }
-    func clear() { lock.lock(); keys.removeAll(); pressed.removeAll(); mdx = 0; mdy = 0; lmb = false; lock.unlock() }
+    func clear() { lock.lock(); keys.removeAll(); pressed.removeAll(); mdx = 0; mdy = 0; lmb = false; rmb = false; lock.unlock() }
 
     struct Snap { var keys: Set<UInt16>; var pressed: Set<UInt16>; var mdx: Float; var mdy: Float; var lmb: Bool; var shift: Bool
         // controller sticks: move (left), look (right), throttle (R2 - L2)
         var move = SIMD2<Float>(0, 0)
         var look = SIMD2<Float>(0, 0)
         var throttle: Float = 0
+        var rmb = false
         func down(_ k: UInt16) -> Bool { keys.contains(k) }
         func hit(_ k: UInt16) -> Bool { pressed.contains(k) }
     }
     func snapshot() -> Snap {
         lock.lock()
-        let s = Snap(keys: keys, pressed: pressed, mdx: mdx, mdy: mdy, lmb: lmb, shift: shift)
+        var s = Snap(keys: keys, pressed: pressed, mdx: mdx, mdy: mdy, lmb: lmb, shift: shift)
+        s.rmb = rmb
         pressed.removeAll(); mdx = 0; mdy = 0
         lock.unlock()
         return s
@@ -39,6 +42,7 @@ enum Key {
     static let w: UInt16 = 13, a: UInt16 = 0, s: UInt16 = 1, d: UInt16 = 2, e: UInt16 = 14, f: UInt16 = 3, c: UInt16 = 8
     static let j: UInt16 = 38, space: UInt16 = 49, esc: UInt16 = 53, q: UInt16 = 12, up: UInt16 = 126, down: UInt16 = 125
     static let left: UInt16 = 123, right: UInt16 = 124
+    static let lbracket: UInt16 = 33, rbracket: UInt16 = 30, g: UInt16 = 5
 }
 
 /// Everything that makes up one star system in the scene.
@@ -199,6 +203,36 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var aim: (node: SCNNode, kind: String, key: String, point: V3, dist: Float)?
     var promptText = ""
 
+    // blocks, time, progression
+    var settings = SettingsStore.shared.current
+    var gameTime: Double = 0
+    var xp: Double = 0
+    var brushIdx = 1
+    var detailN = 4
+    var blocks: [UInt8: Int] = [:]
+    var buildMat: UInt8 = SOIL
+    var digT: Float = 0
+    var vox: VoxelWorld?
+    var voxPlanet: PlanetObj?
+    var voxWorlds: [UInt64: VoxelWorld] = [:]
+    var voxNodes: [CK: SCNNode] = [:]
+    var voxReady = Set<CK>()
+    var voxBuilding: [CK: Int] = [:]
+    var voxVerts: [CK: Int] = [:]
+    var voxGen = 0
+    var cutCenter: SIMD3<Int32>?
+    var erodeTimer: Float = 0
+    var saveTimer: Float = 20
+    var fps: Double = 0
+    var fpsFrames = 0
+    var fpsTime: Double = 0
+    var statsTimer: Float = 0
+    var statsCache = GameStats()
+    let statsLock = NSLock()
+    var benchChecked = false
+    var diskTimer: Float = 0
+    var diskBytes: Int = 0
+
     // test / screenshot mode
     let env = ProcessInfo.processInfo.environment
     var shotDone = false
@@ -335,10 +369,14 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         ship = Ship(seed: galaxySeed)
         scene.rootNode.addChildNode(ship.node)
 
-        let startIndex = Int(env["SW_SYSTEM"] ?? "0") ?? 0
+        let saved = env["SW_SHOT"] == nil || env["SW_SAVE"] != nil ? loadState() : nil
+        let startIndex = saved?.systemIndex ?? Int(env["SW_SYSTEM"] ?? "0") ?? 0
         jumps = startIndex
         install(SystemBuild(spec: makeSystem(index: startIndex, galaxySeed: galaxySeed)))
-        spawnOnPlanet(Int(env["SW_PLANET"] ?? "0") ?? 0)
+        spawnOnPlanet(saved?.planetIndex ?? Int(env["SW_PLANET"] ?? "0") ?? 0)
+        detailN = min(settings.defaultDetailChunks, settings.maxDetailChunks)
+        if let st = saved { restore(st); visited.formUnion(st.visited) }
+        if env["SW_DETAIL"] != nil { detailN = Int(env["SW_DETAIL"]!) ?? detailN }
         audio.musicRoot = sys.spec.musicRoot
         if env["SW_SHOT"] == nil { audio.start() }
         if env["SW_SHOT"] != nil { beginPlay() }
@@ -372,6 +410,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     }
 
     func pause() {
+        saveAll()
         paused = true
         hud.showTitle(paused: started)
         input.clear()
@@ -381,6 +420,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     // MARK: - Systems
 
     func install(_ b: SystemBuild) {
+        if sys != nil { clearVoxels(); for (_, v) in voxWorlds where v.dirty { v.save() }; voxWorlds.removeAll() }
         if let old = sys { old.root.removeFromParentNode() }
         for c in creatures { c.node.removeFromParentNode() }
         creatures.removeAll()
@@ -484,8 +524,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         }
         padUsed = max(0, padUsed - 1.0 / 60)
         if inp.hit(Key.esc) && !paused { pause() }
+        settings = SettingsStore.shared.current
         if !paused {
             time += dt
+            if !settings.worldTimePaused { gameTime += Double(dt) * settings.gameHoursPerRealMinute * 60 }
+            erodeTimer -= dt
+            if erodeTimer <= 0 { erodeTimer = 2; erodeNow() }
+            saveTimer -= dt
+            if saveTimer <= 0 { saveTimer = 20; saveAll() }
+            if inp.hit(Key.lbracket) { cycleBrush(-1) }
+            if inp.hit(Key.rbracket) { cycleBrush(1) }
+            if inp.hit(Key.g) { cycleDetail() }
             switch mode {
             case .walk: updateWalk(dt, inp)
             case .fly: updateFly(dt, inp)
@@ -498,8 +547,10 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         pickCurrentPlanet()
         updateEnvironment(dt)
         updateChunks()
+        updateVoxels()
         updateCreatures(dt)
         updateHUD(dt)
+        updatePerf(dt)
         debugShot()
     }
 
@@ -518,8 +569,12 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if ps.down.contains(.l3) || ps.down.contains(.r1) || ps.down.contains(.l1) { inp.shift = true }
         inp.move = SIMD2<Float>(ps.lx, ps.ly)
         inp.look = SIMD2<Float>(ps.rx, ps.ry)
+        if ps.hit.contains(.left) { inp.pressed.insert(Key.lbracket) }
+        if ps.hit.contains(.right) { inp.pressed.insert(Key.rbracket) }
+        if ps.hit.contains(.up) { inp.pressed.insert(Key.g) }
         if mode == .walk {
             if ps.r2 > 0.3 { inp.lmb = true }
+            if ps.l2 > 0.3 { inp.rmb = true }
         } else {
             inp.throttle = ps.r2 - ps.l2
         }
@@ -561,8 +616,14 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         var speed: Float = inp.shift ? 12 : 6.5
         if swimming { speed = 4 }
         if simd_length(mv) > 0.01 {
+            let old = pPos
             pPos += simd_normalize(mv) * min(1, simd_length(mv)) * speed * dt
             walkPhase += dt * speed * 1.4
+            // in the block area: walls taller than a step stop you
+            if insideCut(pPos) && insideCut(old) {
+                let feet = simd_length(old - p.center) - 1.7
+                if voxGround(pPos) - feet > 0.55 || headBlocked(pPos) { pPos = old }
+            }
         }
         // jump + jetpack
         audio.jet = 0
@@ -576,7 +637,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         pVUp -= 13 * dt
         pPos += up * pVUp * dt
         let nup = simd_normalize(pPos - p.center)
-        var floor = p.surfR(nup) + 1.7
+        let onBlocks = insideCut(pPos)
+        var floor = onBlocks ? voxGround(pPos) + 1.7 : p.surfR(nup) + 1.7
         if p.hasSea {
             if p.spec.lavaSea {
                 if p.surfR(nup) < p.seaR {
@@ -588,7 +650,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                         promptText = "🔥 Hot hot hot! Stay off the lava!"
                     }
                 }
-            } else {
+            } else if !onBlocks || p.surfR(nup) < p.seaR - 0.3 {
                 floor = max(floor, p.seaR + 0.5)
             }
         }
@@ -659,10 +721,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                 promptText = kind == "crystal" ? "💎 Star crystal! Hold click to mine it" : (kind == "pod" ? "Hold click to collect this glowing pod" : "Hold click to mine this rock")
             }
         }
+        let mineDist: Float? = (aim != nil && aim!.dist < 40) ? aim!.dist : nil
+        let voxEnd = voxelTools(dt, inp, from: from, fwd: fwd, minableDist: mineDist)
+        if inp.rmb { laserOn = true }
         if inp.lmb {
             laserOn = true
             var end = from + fwd * 30
-            if let a = aim, a.kind == "mine", a.dist < 40 {
+            if let ve = voxEnd {
+                end = ve
+                sparks.simdWorldPosition = ve
+                sparkPS.birthRate = 160
+            } else if let a = aim, a.kind == "mine", a.dist < 40 {
                 end = a.point
                 let parts = a.node.name!.split(separator: "|").map(String.init)
                 let key = parts[1]
@@ -1166,12 +1235,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                 if mode == .walk { info += "\n🌡️ \(p.spec.weather)" }
             }
             hud.info.text = info
-            hud.inv.text = "💎 Star crystals: \(crystals)\n🪨 Stone: \(stone)\n🌱 Bio: \(bio)\n🔭 Discoveries: \(finds)"
+            let bt = blocks.values.reduce(0, +)
+            hud.inv.text = "💎 Star crystals: \(crystals)\n🪨 Stone: \(stone)\n🌱 Bio: \(bio)\n🧱 Blocks: \(bt)\n🔭 Discoveries: \(finds)\n⭐ Builder level \(level)"
             switch mode {
             case .walk:
                 hud.hint.text = padUsed > 0
-                    ? "🎮 L-stick walk · R-stick look · ✕ jump/jetpack · L3 run · R2 mine · □ discover · △ scan · ○ ship · OPTIONS pause"
-                    : "WASD walk · Shift run · Space jump/jetpack · Hold click mine · F discover · C scan · E ship · Esc pause"
+                    ? "🎮 L-stick walk · R-stick look · ✕ jump · R1 run · R2 dig · L2 build · ◀▶ brush · ▲ detail · □ discover · △ scan · ○ ship"
+                    : "WASD walk · Shift run · Space jump · Click mine/dig · Right-click build · [ ] brush · G detail · F discover · C scan · E ship · Cmd+, admin"
                 hud.stats.text = ""
                 hud.jetBG.isHidden = false; hud.jetBar.isHidden = false
                 hud.jetBar.xScale = CGFloat(max(0.001, jet))
@@ -1245,6 +1315,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if frame == 2 { setupShot() }
         if frame < want || buildsInFlight > 0 { return }
         shotDone = true
+        if env["SW_SAVE"] != nil { started = true; saveAll() }
         DispatchQueue.main.async {
             let img = self.view.snapshot()
             if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
@@ -1252,13 +1323,14 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
             var dec = 0, mins = 0, kids = 0
             for (_, c) in self.cur?.chunks ?? [:] { if let d = c.decor { dec += 1; kids += d.childNodes.count + (d.geometry != nil ? 1 : 0); if d.parent == nil { kids -= 1000 } }; mins += c.minables.count }
-            let ps = self.pad.poll(); print("pad=\(self.pad.name ?? "none") dualshock=\(self.pad.isDualShock) sticks=\(ps.map { [$0.lx, $0.ly, $0.rx, $0.ry] } ?? [])"); print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
+            if let v = self.vox { let st = v.stats; print("vox blocks=\(st.blocks) chunks=\(st.chunks) inv=\(self.blocks) gameTime=\(Int(self.gameTime))") }; let ps = self.pad.poll(); print("pad=\(self.pad.name ?? "none") dualshock=\(self.pad.isDualShock) sticks=\(ps.map { [$0.lx, $0.ly, $0.rx, $0.ry] } ?? [])"); print("stone=\(self.stone) bio=\(self.bio) crystals=\(self.crystals) finds=\(self.finds)"); print("shot saved \(path) chunks=\(self.cur?.chunks.count ?? 0) decor=\(dec) geo=\(kids) mins=\(mins) creatures=\(self.creatures.count)")
             exit(0)
         }
     }
 
     func setupShot() {
         let scn = env["SW_SCENE"] ?? "walk"
+        if let j = env["SW_JUMP"], let d = Double(j) { gameTime += d * 86400; erodeNow() }
         if let y = env["SW_YAW"], let yf = Float(y), let p = cur {
             pFwd = simd_quatf(angle: yf, axis: simd_normalize(pPos - p.center)).act(pFwd)
         }
@@ -1304,6 +1376,13 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                 pFwd = simd_normalize(toC - d * simd_dot(toC, d))
                 pPitch = -0.15
             }
+        case "dig":
+            pPitch = -0.75
+            input.lmb = true
+        case "build":
+            pPitch = -0.6
+            blocks[SOIL] = 5000
+            input.rmb = true
         case "mine", "discover":
             // stand next to the nearest rock (or creature) and look at it
             var target: V3? = nil
