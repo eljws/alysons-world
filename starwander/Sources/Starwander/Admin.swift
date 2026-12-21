@@ -115,6 +115,15 @@ struct AdminView: View {
                 Toggle("Old changes become terrain formula (keep their shape); off = nature restores the original", isOn: $m.s.recompressOn)
                 row("Minimum saving to change the formula", $m.s.recompressMinSaving, 0...0.9, fmt: "%.2f")
             }
+            Section("Robots & cities") {
+                intRow("Robots", $m.s.robotCount, 1...200)
+                row("Blocks per robot per game second", $m.s.robotRate, 0.1...50, fmt: "%.1f")
+                row("Snowflake city radius (new cities)", $m.s.cityRadius, 8...40, fmt: "%.0f", unit: " m")
+                Text(String(format: "Total: %.0f blocks per game second = %.0f per real second at the current game speed",
+                            Double(m.s.robotCount) * m.s.robotRate, Double(m.s.robotCount) * m.s.robotRate * m.s.gameHoursPerRealMinute * 60)).font(.caption)
+                Button("Cancel the city on this planet") { m.game?.cancelCity() }
+                Text("Press B in the game to order a city. Robots build it in 7 phases; it is saved as its blueprint + one progress number.").font(.caption).foregroundStyle(.secondary)
+            }
             Section("Abandonment (for cities, coming soon)") {
                 row("Abandoned after", $m.s.abandonedDays, 0.01...60, fmt: "%.2f", unit: " d")
                 row("Ruin after", $m.s.ruinDays, 0.01...365, fmt: "%.1f", unit: " d")

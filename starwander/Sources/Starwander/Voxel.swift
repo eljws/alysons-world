@@ -8,7 +8,7 @@ let TOP: UInt8 = 1
 let SOIL: UInt8 = 2
 let ROCK: UInt8 = 3
 let SAND: UInt8 = 4
-let MAT_NAMES: [UInt8: String] = [TOP: "Turf", SOIL: "Soil", ROCK: "Rock", SAND: "Sand"]
+let MAT_NAMES: [UInt8: String] = [TOP: "Turf", SOIL: "Soil", ROCK: "Rock", SAND: "Sand", 5: "Concrete", 6: "Metal", 7: "Glass", 8: "Light"]
 
 /// A chunk of 32 × 32 × 32 blocks, addressed in the planet's own (unrotated) axes.
 struct CK: Hashable { var x: Int32; var y: Int32; var z: Int32 }
@@ -28,6 +28,7 @@ struct VoxMesh {
     var col: [Float] = []
     var uv: [Float] = []
     var idx: [UInt32] = []
+    var idxLight: [UInt32] = []
     var count: Int { pos.count / 3 }
 }
 
@@ -38,6 +39,8 @@ final class VoxelWorld {
     let bs: Float
     let fileURL: URL
     let material = SCNMaterial()
+    let lightMaterial = SCNMaterial()
+    var city: CityPlan?
     private var diffs: [CK: ChunkDiff] = [:]
     private let lock = NSLock()
     private(set) var dirty = false
@@ -63,20 +66,25 @@ final class VoxelWorld {
         material.metalness.contents = NSNumber(value: 0.0)
         material.shaderModifiers = [.fragment: FOG_MOD]
         planet.mats.append(material)
+        lightMaterial.lightingModel = .constant
+        lightMaterial.diffuse.contents = NSColor.black
+        lightMaterial.emission.contents = NSColor(srgbRed: 1, green: 0.85, blue: 0.55, alpha: 1)
+        lightMaterial.emission.intensity = 4
     }
 
     // MARK: Formula and differences
 
     /// The formula: what this block is when nobody has changed it.
-    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 { baseMat(x, y, z, planet.edits.sampler()) }
+    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 { baseMat(x, y, z, planet.ground()) }
 
-    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32, _ es: TerrainEdits.Sampler) -> UInt8 {
+    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32, _ es: PlanetObj.Ground) -> UInt8 {
         let p = V3(Float(x) + 0.5, Float(y) + 0.5, Float(z) + 0.5) * bs
         let r = simd_length(p)
         let d = p / r
         let sr = planet.surfR(d, es)
         let depth = sr - r
         if depth < 0 { return AIR }
+        if depth < 0.35, let c = es.city, c.paved(d, planet.natR(d, es.es)) { return CONCRETE }
         let sandy = planet.spec.biome == .desert || (planet.hasSea && sr < planet.seaR + 0.8)
         if depth < bs * 1.01 { return sandy ? SAND : TOP }
         if depth < 0.9 { return sandy ? SAND : SOIL }
@@ -89,13 +97,19 @@ final class VoxelWorld {
         return (ck, UInt16(lx + ly * CS + lz * CS * CS))
     }
 
+    /// The formula including plans: what a city has built here so far, else the natural ground.
+    func formulaMat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 {
+        if let c = city, let m = c.mat(SIMD3(x, y, z)) { return m }
+        return baseMat(x, y, z)
+    }
+
     /// What the block really is: the difference if there is one, else the formula.
     func mat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 {
         let (ck, i) = VoxelWorld.split(x, y, z)
         lock.lock()
         let m = diffs[ck]?.cells[i]
         lock.unlock()
-        return m ?? baseMat(x, y, z)
+        return m ?? formulaMat(x, y, z)
     }
 
     func solidAt(_ local: V3) -> Bool {
@@ -106,7 +120,7 @@ final class VoxelWorld {
     /// Sets a block. A difference that equals the formula is deleted straight away.
     @discardableResult
     func set(_ x: Int32, _ y: Int32, _ z: Int32, _ m: UInt8, time: Double) -> Bool {
-        let base = baseMat(x, y, z)
+        let base = formulaMat(x, y, z)
         let (ck, i) = VoxelWorld.split(x, y, z)
         lock.lock(); defer { lock.unlock() }
         let cd = diffs[ck]
@@ -149,11 +163,11 @@ final class VoxelWorld {
 
     func classify(_ c: CK) -> Kind {
         lock.lock(); let has = diffs[c] != nil; lock.unlock()
-        if has { return .surface }
+        if has || city?.hasChunk(c) == true { return .surface }
         let s = chunkM
         let o = V3(Float(c.x), Float(c.y), Float(c.z)) * s
         let margin = s * 0.9 + 0.6
-        let es = planet.edits.sampler()
+        let es = planet.ground()
         var allAir = true, allSolid = true
         for k in 0..<27 {
             let p = o + V3(Float(k % 3), Float((k / 3) % 3), Float(k / 9)) * (s * 0.5)
@@ -189,7 +203,7 @@ final class VoxelWorld {
         var pad = [UInt8](repeating: 0, count: P * P * P)
         let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
         // one thread per chunk (many chunks are built side by side)
-        let es = planet.edits.sampler()
+        let es = planet.ground()
         for zi in 0..<P {
             for yi in 0..<P {
                 for xi in 0..<P {
@@ -197,7 +211,17 @@ final class VoxelWorld {
                 }
             }
         }
-        // lay the differences of this chunk and its 6 neighbours over the formula
+        // lay the city's finished jobs, then the differences, of this chunk and its 6 neighbours over the formula
+        if let cp = city {
+            for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
+                for (i, m) in cp.doneCells(CK(x: c.x + d.x, y: c.y + d.y, z: c.z + d.z)) {
+                    let ii = Int(i)
+                    let lx = ii % CS + Int(d.x) * CS, ly = (ii / CS) % CS + Int(d.y) * CS, lz = ii / (CS * CS) + Int(d.z) * CS
+                    if lx < -1 || ly < -1 || lz < -1 || lx > CS || ly > CS || lz > CS { continue }
+                    pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)] = m
+                }
+            }
+        }
         lock.lock()
         var snaps: [(SIMD3<Int32>, [UInt16: UInt8])] = []
         for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
@@ -212,6 +236,38 @@ final class VoxelWorld {
                 pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)] = m
             }
         }
+        return emit(pad, c)
+    }
+
+    /// Only the city's buildings (no ground): drawn beyond the real-block area so you can see the city from far away.
+    func structureMesh(_ c: CK) -> VoxMesh {
+        guard let cp = city else { return VoxMesh() }
+        let CS = Int(VoxelWorld.CS)
+        let P = CS + 2
+        var pad = [UInt8](repeating: 0, count: P * P * P)
+        for d in [SIMD3<Int32>(0, 0, 0), SIMD3(1, 0, 0), SIMD3(-1, 0, 0), SIMD3(0, 1, 0), SIMD3(0, -1, 0), SIMD3(0, 0, 1), SIMD3(0, 0, -1)] {
+            for (i, m) in cp.doneStructure(CK(x: c.x + d.x, y: c.y + d.y, z: c.z + d.z)) {
+                let ii = Int(i)
+                let lx = ii % CS + Int(d.x) * CS, ly = (ii / CS) % CS + Int(d.y) * CS, lz = ii / (CS * CS) + Int(d.z) * CS
+                if lx < -1 || ly < -1 || lz < -1 || lx > CS || ly > CS || lz > CS { continue }
+                pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)] = m
+            }
+        }
+        // the ground under the buildings counts as solid, so their bottoms aren't drawn
+        let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
+        let g = planet.ground()
+        for zi in 0..<P { for yi in 0..<P { for xi in 0..<P where pad[zi * P * P + yi * P + xi] == AIR {
+            if xi == 0 || yi == 0 || zi == 0 || xi == P - 1 || yi == P - 1 || zi == P - 1 {
+                if baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1, g) != AIR { pad[zi * P * P + yi * P + xi] = 255 }
+            }
+        } } }
+        return emit(pad, c, skip: 255)
+    }
+
+    private func emit(_ pad: [UInt8], _ c: CK, skip: UInt8 = 250) -> VoxMesh {
+        let CS = Int(VoxelWorld.CS)
+        let P = CS + 2
+        let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
         var out = VoxMesh()
         let bs = self.bs
         let seed = planet.spec.seed
@@ -219,7 +275,7 @@ final class VoxelWorld {
             for ly in 0..<CS {
                 for lx in 0..<CS {
                     let m = pad[(lz + 1) * P * P + (ly + 1) * P + (lx + 1)]
-                    if m == AIR { continue }
+                    if m == AIR || m == skip { continue }
                     var topC: V3? = nil
                     for f in VoxelWorld.faces {
                         let nx = lx + Int(f.n.x), ny = ly + Int(f.n.y), nz = lz + Int(f.n.z)
@@ -241,6 +297,10 @@ final class VoxelWorld {
                             col = topC!
                         case SOIL: col = soilC
                         case SAND: col = sandC
+                        case CONCRETE: col = V3(0.62, 0.62, 0.65)
+                        case METAL: col = V3(0.16, 0.18, 0.22)
+                        case GLASS: col = V3(0.18, 0.42, 0.62)
+                        case LIGHTB: col = V3(1, 1, 1)
                         default: col = rockC
                         }
                         let hv = hashF(Int(gx), Int(gy), Int(gz), seed)
@@ -260,7 +320,8 @@ final class VoxelWorld {
                             let uvk: [(Float, Float)] = [(0, 0), (1, 0), (1, 1), (0, 1)]
                             out.uv += [uo.x + uvk[k].0 * 0.25, uo.y + uvk[k].1 * 0.25]
                         }
-                        out.idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+                        if m == LIGHTB { out.idxLight += [base, base + 1, base + 2, base, base + 2, base + 3] }
+                        else { out.idx += [base, base + 1, base + 2, base, base + 2, base + 3] }
                     }
                 }
             }
@@ -279,8 +340,15 @@ final class VoxelWorld {
                 }
             }
         }
-        g.materials = [material]
-        return g
+        if m.idxLight.isEmpty {
+            g.materials = [material]
+            return g
+        }
+        // a second part for glowing light blocks
+        let el = m.idxLight.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: m.idxLight.count / 3, bytesPerIndex: 4) }
+        let g2 = SCNGeometry(sources: g.sources, elements: g.elements + [el])
+        g2.materials = [material, lightMaterial]
+        return g2
     }
 
     // MARK: Pointing, digging and building
@@ -362,7 +430,7 @@ final class VoxelWorld {
     /// answer whether it runs every few seconds or once after a long time away.
     func erode(now: Double, settings s: WorldSettings) -> (Set<CK>, [V3]) {
         guard s.erosionOn else { return ([], []) }
-        let es = planet.edits.sampler()
+        let es = planet.ground()
         let halfLife = s.erosionHalfLifeDays * 86400
         let mean = halfLife / log(2.0)
         let seed = planet.spec.seed ^ 0xE20
@@ -406,6 +474,7 @@ final class VoxelWorld {
                 let z = ck.z * VoxelWorld.CS + ii / (VoxelWorld.CS * VoxelWorld.CS)
                 lock.lock(); let m = diffs[ck]?.cells[i]; lock.unlock()
                 guard let mm = m else { continue }
+                if city?.contains(SIMD3(x, y, z)) == true { folded.insert(ck); continue }   // robots repair their city
                 let base = baseMat(x, y, z, es)
                 let dir = simd_normalize(cellCenter(SIMD3(x, y, z)))
                 if mm != AIR && base == AIR { items.append((dir, vol)) }

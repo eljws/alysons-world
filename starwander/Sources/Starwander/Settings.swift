@@ -35,6 +35,11 @@ struct WorldSettings: Codable, Equatable {
     var recompressOn = true
     var recompressMinSaving: Double = 0.2
 
+    // Robots & cities
+    var robotCount: Int = 24
+    var robotRate: Double = 2.0               // blocks each robot places per game second
+    var cityRadius: Double = 20               // metres
+
     // Player progression
     var progressionOn = true
     var xpMultiplier: Double = 1.0

@@ -9,6 +9,7 @@ final class HUD {
     let prompt = SKLabelNode()
     let stats = SKLabelNode()
     let perf = SKLabelNode()
+    let city = SKLabelNode()
     let perfBG = SKSpriteNode(color: NSColor(white: 0, alpha: 0.45), size: CGSize(width: 10, height: 36))
     let world = SKLabelNode()
     let cross = SKShapeNode(circleOfRadius: 3)
@@ -51,7 +52,10 @@ final class HUD {
         }
         world.fontColor = NSColor(srgbRed: 0.75, green: 0.88, blue: 1, alpha: 0.9)
         perfBG.anchorPoint = .zero
-        for n in [perfBG, info, inv, hint, prompt, stats, cross, perf, world] as [SKNode] { scene.addChild(n) }
+        city.fontName = "AvenirNext-DemiBold"; city.fontSize = 15; city.numberOfLines = 0
+        city.horizontalAlignmentMode = .left; city.verticalAlignmentMode = .top; city.fontColor = .white
+        city.isHidden = true
+        for n in [perfBG, info, inv, hint, prompt, stats, cross, perf, world, city] as [SKNode] { scene.addChild(n) }
 
         cardBG.fillColor = NSColor(srgbRed: 0.05, green: 0.08, blue: 0.16, alpha: 0.85)
         cardBG.strokeColor = NSColor(srgbRed: 0.4, green: 0.85, blue: 1, alpha: 0.9)
@@ -90,7 +94,7 @@ final class HUD {
         titleHelp.text = """
         ON FOOT:  WASD walk · Mouse look · Shift run · Space jump / jetpack
         Hold Click mine rocks, pods and 💎 star crystals · F discover creatures · C scan
-        E get in your ship (when you are close to it)
+        E get in your ship (when you are close to it) · B robots build a snowflake city in front of you
 
         IN THE SHIP:  Mouse steer · W / S faster / slower · A / D roll · Shift boost
         E land · J warp to a new star system (uses 1 💎)
@@ -114,6 +118,7 @@ final class HUD {
         perf.position = CGPoint(x: 14, y: 54)
         world.position = CGPoint(x: 14, y: 36)
         perfBG.position = CGPoint(x: 6, y: 32)
+        city.position = CGPoint(x: 22, y: s.height - 110)
         prompt.position = CGPoint(x: s.width / 2, y: s.height * 0.3)
         stats.position = CGPoint(x: s.width / 2, y: 44)
         cross.position = CGPoint(x: s.width / 2, y: s.height / 2)

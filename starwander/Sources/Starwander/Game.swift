@@ -42,7 +42,7 @@ enum Key {
     static let w: UInt16 = 13, a: UInt16 = 0, s: UInt16 = 1, d: UInt16 = 2, e: UInt16 = 14, f: UInt16 = 3, c: UInt16 = 8
     static let j: UInt16 = 38, space: UInt16 = 49, esc: UInt16 = 53, q: UInt16 = 12, up: UInt16 = 126, down: UInt16 = 125
     static let left: UInt16 = 123, right: UInt16 = 124
-    static let lbracket: UInt16 = 33, rbracket: UInt16 = 30, g: UInt16 = 5
+    static let lbracket: UInt16 = 33, rbracket: UInt16 = 30, g: UInt16 = 5, b: UInt16 = 11
 }
 
 /// Everything that makes up one star system in the scene.
@@ -235,6 +235,17 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var diskBytes: Int = 0
     var meshRebuild = Set<ObjectIdentifier>()
     var meshBuilding = false
+    var cities: [ObjectIdentifier: CityPlan] = [:]
+    var cityPending = false
+    var cityAcc: [ObjectIdentifier: Double] = [:]
+    var pendingCityRange: (Int, Int)?
+    var cityRemeshT: Float = 0
+    var lastGroundRemesh: Float = -100
+    var freeCam: (V3, V3, V3)?
+    var cityStructDirty = Set<CK>()
+    var cityNodes: [CK: SCNNode] = [:]
+    var drones: [Drone] = []
+    var haulers: [SCNNode] = []
     var erodeBusy = false
     var lastMeshRebuild: Float = -100
     var appliedAA: SCNAntialiasingMode = .multisampling2X
@@ -426,7 +437,16 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     // MARK: - Systems
 
     func install(_ b: SystemBuild) {
-        if sys != nil { clearVoxels(); for (_, v) in voxWorlds where v.dirty { v.save() }; voxWorlds.removeAll() }
+        if sys != nil {
+            saveCities()
+            clearVoxels(); for (_, v) in voxWorlds where v.dirty { v.save() }; voxWorlds.removeAll()
+            for (_, n) in cityNodes { n.removeFromParentNode() }
+            cityNodes.removeAll(); cities.removeAll(); cityAcc.removeAll(); cityStructDirty.removeAll(); pendingCityRange = nil
+            for d in drones { d.node.removeFromParentNode(); d.beam.removeFromParentNode() }
+            drones.removeAll()
+            for h in haulers { h.removeFromParentNode() }
+            haulers.removeAll()
+        }
         if let old = sys { old.root.removeFromParentNode() }
         for c in creatures { c.node.removeFromParentNode() }
         creatures.removeAll()
@@ -440,6 +460,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         sunLight.light?.color = nsColor(b.spec.sunColor)
         cur = planets.first
         audio.musicRoot = b.spec.musicRoot
+        loadCities()
     }
 
     func findLand(_ p: PlanetObj, near d0: V3) -> V3 {
@@ -542,6 +563,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             if inp.hit(Key.lbracket) { cycleBrush(-1) }
             if inp.hit(Key.rbracket) { cycleBrush(1) }
             if inp.hit(Key.g) { cycleDetail() }
+            if inp.hit(Key.b) { orderCity() }
             switch mode {
             case .walk: updateWalk(dt, inp)
             case .fly: updateFly(dt, inp)
@@ -551,10 +573,15 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             }
         }
         if mode == .walk || paused && mode == .walk { placeWalkCamera() }
+        if let fc = freeCam {
+            camNode.simdWorldPosition = fc.0
+            camNode.simdWorldOrientation = lookQuat(forward: fc.1 - fc.0, up: fc.2)
+        }
         pickCurrentPlanet()
         updateEnvironment(dt)
         updateChunks()
         updateVoxels()
+        updateCity(dt)
         updateCreatures(dt)
         updateHUD(dt)
         updatePerf(dt)
@@ -579,6 +606,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         if ps.hit.contains(.left) { inp.pressed.insert(Key.lbracket) }
         if ps.hit.contains(.right) { inp.pressed.insert(Key.rbracket) }
         if ps.hit.contains(.up) { inp.pressed.insert(Key.g) }
+        if ps.hit.contains(.touchpad) { inp.pressed.insert(Key.b) }
         if mode == .walk {
             if ps.r2 > 0.3 { inp.lmb = true }
             if ps.l2 > 0.3 { inp.rmb = true }
@@ -1256,8 +1284,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             switch mode {
             case .walk:
                 hud.hint.text = padUsed > 0
-                    ? "🎮 L-stick walk · R-stick look · ✕ jump · R1 run · R2 dig · L2 build · ◀▶ brush · ▲ detail · □ discover · △ scan · ○ ship"
-                    : "WASD walk · Shift run · Space jump · Click mine/dig · Right-click build · [ ] brush · G detail · F discover · C scan · E ship · Cmd+, admin"
+                    ? "🎮 L-stick walk · R-stick look · ✕ jump · R1 run · R2 dig · L2 build · ◀▶ brush · ▲ detail · touchpad city · □ discover · △ scan · ○ ship"
+                    : "WASD walk · Shift run · Space jump · Click dig · Right-click build · [ ] brush · G detail · B robot city · F discover · C scan · E ship · Cmd+, admin"
                 hud.stats.text = ""
                 hud.jetBG.isHidden = false; hud.jetBar.isHidden = false
                 hud.jetBar.xScale = CGFloat(max(0.001, jet))
@@ -1392,6 +1420,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
                 pFwd = simd_normalize(toC - d * simd_dot(toC, d))
                 pPitch = -0.15
             }
+        case "city":
+            orderCity()
         case "dig":
             pPitch = -0.75
             if let b = env["SW_BRUSH"], let r = Float(b) { brushR = r }

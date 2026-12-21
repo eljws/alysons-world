@@ -307,3 +307,14 @@ Changes apply straight away, so their effect can be watched live (for example: s
   - It saves every 20 seconds, when paused, and on quit.
 - **Admin panel** (Cmd+,): all settings, live stats, jump forward in time, reset a planet, and hardware traffic lights.
 - **On screen:** FPS, CPU, RAM, GPU busy and GPU memory, plus a **world storage metric**: changed blocks, the universe save size, and how big the planet would be as raw blocks.
+- **Robot snowflake city (first construction order).**
+  - **Ordering it:** press B. Robots build a Koch snowflake city (3 iterations, 20 m radius) in front of you, in 7 phases.
+  - **Ground work is formula, not blocks:** the quarry bowl, the levelled site, the concrete pad and the road all come from `CityGround`, driven by the progress counter.
+  - **Buildings are block jobs** in a fixed order, bottom-up and sweeping around the centre:
+    - snowflake walls with windows
+    - towers on every tip, with heights by fractal level (10 m, 6 m, 3.5 m)
+    - an 18 m centre tower
+    - floors and lights
+  - **Saved** as the blueprint parameters + one counter (about 160 bytes). Robots keep working while you're away (lazy time).
+  - **Seen from far away:** the buildings have their own meshes outside the real-block area.
+  - **Admin:** number of robots, blocks per robot per game second, city radius, and cancel.

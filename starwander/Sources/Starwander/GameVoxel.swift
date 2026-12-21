@@ -372,6 +372,7 @@ extension Game {
         if fpsTime >= 0.5 { fps = Double(fpsFrames) / fpsTime; fpsFrames = 0; fpsTime = 0 }
         let hw = Hardware.shared
         hw.sample()
+        if let t = cityPanelText() { hud.city.isHidden = false; hud.city.text = t } else { hud.city.isHidden = true }
         if settings.showPerformance {
             hud.perf.isHidden = false
             hud.perf.text = String(format: "FPS %.0f   CPU %.0f%%   RAM %@   GPU %@ · %@", fps, hw.cpuPercent, fmtBytes(Double(hw.ramUsed)),
@@ -440,6 +441,7 @@ extension Game {
     func saveAll() {
         for (_, v) in voxWorlds where v.dirty { v.save() }
         for p in planets where p.edits.dirty { p.edits.save() }
+        saveCities()
         guard started || env["SW_SAVE"] != nil else { return }
         let st = SaveState(systemIndex: sys.spec.index, planetIndex: planets.firstIndex { $0 === (mode == .walk ? cur : shipPlanet ?? cur) } ?? 0,
                            gameTime: gameTime, crystals: crystals, stone: stone, bio: bio, finds: finds, jumps: jumps, xp: xp,

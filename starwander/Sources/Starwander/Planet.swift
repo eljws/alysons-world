@@ -225,10 +225,33 @@ final class PlanetObj {
     var R: Float { spec.radius }
     var hasSea: Bool { spec.hasOcean || spec.lavaSea }
     var seaR: Float { spec.radius + spec.seaLevel }
-    func surfR(_ d: V3) -> Float { spec.radius + surf.height(d) + edits.delta(d) }
-    func surfR(_ d: V3, _ s: TerrainEdits.Sampler) -> Float { spec.radius + surf.height(d) + s.delta(d) }
-    /// Height above the base radius: the planet formula plus the re-compressed edits (L2).
-    func height(_ d: V3) -> Float { surf.height(d) + edits.delta(d) }
+    /// Everything that shapes the ground, frozen for fast lookups: terrain edits (L2) and city ground plans.
+    struct Ground { let es: TerrainEdits.Sampler; let city: CityGround? }
+    private let groundLock = NSLock()
+    private var _city: CityGround?
+    var cityGround: CityGround? {
+        get { groundLock.lock(); defer { groundLock.unlock() }; return _city }
+        set { groundLock.lock(); _city = newValue; groundLock.unlock() }
+    }
+    func ground() -> Ground { Ground(es: edits.sampler(), city: cityGround) }
+
+    /// Natural ground: the planet formula plus the re-compressed edits (no city).
+    func natR(_ d: V3, _ s: TerrainEdits.Sampler) -> Float { spec.radius + surf.height(d) + s.delta(d) }
+    func surfR(_ d: V3, _ g: Ground) -> Float {
+        let n = natR(d, g.es)
+        guard let c = g.city else { return n }
+        return n + c.adjust(d, n)
+    }
+    func surfR(_ d: V3) -> Float { surfR(d, ground()) }
+    /// Height above the base radius, everything included.
+    func height(_ d: V3) -> Float { surfR(d) - spec.radius }
+
+    /// No plants or rocks inside these areas (direction, cos of angular radius).
+    private var _noFlora: [(V3, Float)] = []
+    var noFlora: [(V3, Float)] {
+        get { groundLock.lock(); defer { groundLock.unlock() }; return _noFlora }
+        set { groundLock.lock(); _noFlora = newValue; groundLock.unlock() }
+    }
     func groundR(_ d: V3) -> Float { hasSea ? max(surfR(d), seaR) : surfR(d) }
 
     let edits: TerrainEdits
@@ -355,9 +378,15 @@ final class PlanetObj {
     func buildTerrainGeometry() -> SCNGeometry {
         let ed = edits
         let ver = ed.version
-        let s = ed.sampler()
-        let high = surf.mesh(res: surf.N, extra: s.isEmpty ? nil : { s.delta($0) })
-        let mid = surf.mesh(res: 96, extra: s.isEmpty ? nil : { s.delta($0) })
+        let g = ground()
+        let R = spec.radius
+        let surf = self.surf
+        let extra: ((V3) -> Float)? = (g.es.isEmpty && g.city == nil) ? nil : { d in
+            let n = R + surf.height(d) + g.es.delta(d)
+            return g.es.delta(d) + (g.city?.adjust(d, n) ?? 0)
+        }
+        let high = surf.mesh(res: surf.N, extra: extra)
+        let mid = surf.mesh(res: 96, extra: extra)
         let low = surf.mesh(res: 40)
         if let tm = terrainMat { for g in [high, mid, low] { g.materials = [tm] } }
         high.levelsOfDetail = [SCNLevelOfDetail(geometry: mid, worldSpaceDistance: CGFloat(spec.radius * 2.6)),
@@ -375,6 +404,7 @@ final class PlanetObj {
         let i0 = k.ci * PlanetObj.CS, j0 = k.cj * PlanetObj.CS
         let seed = spec.seed
         let total = protos.reduce(Float(0)) { $0 + $1.prob }
+        let zones = noFlora
         for j in j0..<min(j0 + PlanetObj.CS, n) {
             for i in i0..<min(i0 + PlanetObj.CS, n) {
                 let hv = hashF(k.f * 100_000 + i, j, 1, seed)
@@ -389,6 +419,7 @@ final class PlanetObj {
                 let ja = hashF(i, j, k.f + 10, seed), jb = hashF(i, j, k.f + 20, seed)
                 let a = -1 + 2 * (Float(i) + ja) / Float(n), b = -1 + 2 * (Float(j) + jb) / Float(n)
                 let d = dirOf(k.f, a, b)
+                if zones.contains(where: { simd_dot($0.0, d) > $0.1 }) { continue }
                 let h = height(d)
                 if hasSea && h < spec.seaLevel + 0.7 { continue }
                 let e: Float = 0.003
