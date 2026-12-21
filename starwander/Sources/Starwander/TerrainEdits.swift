@@ -71,16 +71,40 @@ final class TerrainEdits {
         return t[(cj - Int(tj) * tileN) * tileN + (ci - Int(ti) * tileN)]
     }
 
-    /// Height change at a direction (smoothly interpolated).
-    func delta(_ d: V3) -> Float {
-        lock.lock(); defer { lock.unlock() }
-        if tiles.isEmpty { return 0 }
-        let (f, x, y) = coords(d)
-        let i = Int(floor(x)), j = Int(floor(y))
-        let fx = x - Float(i), fy = y - Float(j)
-        let a = cell(f, i, j), b = cell(f, i + 1, j), c = cell(f, i, j + 1), e = cell(f, i + 1, j + 1)
-        return (a + (b - a) * fx) + ((c + (e - c) * fx) - (a + (b - a) * fx)) * fy
+    /// A frozen, lock-free copy for fast lookups (millions per second from many threads).
+    struct Sampler {
+        let tiles: [TK: [Float]]
+        let tileN: Int
+        let nf: Int
+        var isEmpty: Bool { tiles.isEmpty }
+        @inline(__always) func cell(_ f: Int8, _ ci: Int, _ cj: Int) -> Float {
+            let ti = Int32(ci >= 0 ? ci / tileN : (ci - tileN + 1) / tileN), tj = Int32(cj >= 0 ? cj / tileN : (cj - tileN + 1) / tileN)
+            guard let t = tiles[TK(f: f, i: ti, j: tj)] else { return 0 }
+            return t[(cj - Int(tj) * tileN) * tileN + (ci - Int(ti) * tileN)]
+        }
+        func delta(_ d: V3) -> Float {
+            if tiles.isEmpty { return 0 }
+            let ax = abs(d.x), ay = abs(d.y), az = abs(d.z)
+            let f: Int
+            if ax >= ay && ax >= az { f = d.x > 0 ? 0 : 1 } else if ay >= az { f = d.y > 0 ? 2 : 3 } else { f = d.z > 0 ? 4 : 5 }
+            let F = FACES[f]
+            let dn = simd_dot(d, F.n)
+            let x = (simd_dot(d, F.u) / dn + 1) * 0.5 * Float(nf) - 0.5, y = (simd_dot(d, F.v) / dn + 1) * 0.5 * Float(nf) - 0.5
+            let i = Int(floor(x)), j = Int(floor(y))
+            let fx = x - Float(i), fy = y - Float(j)
+            let ff = Int8(f)
+            let a = cell(ff, i, j), b = cell(ff, i + 1, j), c = cell(ff, i, j + 1), e = cell(ff, i + 1, j + 1)
+            return (a + (b - a) * fx) + ((c + (e - c) * fx) - (a + (b - a) * fx)) * fy
+        }
     }
+
+    func sampler() -> Sampler {
+        lock.lock(); defer { lock.unlock() }
+        return Sampler(tiles: tiles, tileN: tileN, nf: nf)
+    }
+
+    /// Height change at a direction (smoothly interpolated).
+    func delta(_ d: V3) -> Float { sampler().delta(d) }
 
     /// Area of the planet surface one cell covers at this direction.
     private func cellArea(_ d: V3) -> Float {

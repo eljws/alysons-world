@@ -89,7 +89,7 @@ extension Game {
         if let v = voxWorlds[p.spec.seed] { return v }
         let v = VoxelWorld(planet: p, systemIndex: sys.spec.index, blockSize: Float(settings.blockSize))
         voxWorlds[p.spec.seed] = v
-        _ = v.erode(now: gameTime, settings: settings)       // catch up on the time you were away
+        // catching up on the time you were away happens in the next background erosion pass
         return v
     }
 
@@ -310,25 +310,40 @@ extension Game {
         }
     }
 
+    /// Erosion and re-compression run in the background, so the game never waits for them.
     func erodeNow() {
-        for (_, v) in voxWorlds {
-            let p = v.planet
-            let before = p.edits.version
-            v.lastFoldDirs = []
-            let ch = v.erode(now: gameTime, settings: settings)
-            if v === vox && !ch.isEmpty { remesh(ch) }
-            if p.edits.version != before {
-                // plants, rocks and the far-away planet mesh follow the new ground
-                if p === cur {
-                    var drop = Set<ChunkKey>()
-                    for d in v.lastFoldDirs.prefix(200) { for (k, _) in p.wantedChunks(near: d * p.R, radius: 12) { drop.insert(k) } }
-                    for k in drop { if let c = p.chunks[k] { c.decor?.removeFromParentNode(); c.minables.forEach { $0.removeFromParentNode() }; p.chunks[k] = nil } }
+        if !erodeBusy {
+            erodeBusy = true
+            let worlds = Array(voxWorlds.values)
+            let now = gameTime
+            let st = settings
+            DispatchQueue.global(qos: .utility).async {
+                var results: [(VoxelWorld, Set<CK>, [V3], Bool)] = []
+                for v in worlds {
+                    let before = v.planet.edits.version
+                    let (ch, dirs) = v.erode(now: now, settings: st)
+                    results.append((v, ch, dirs, v.planet.edits.version != before))
                 }
-                meshRebuild.insert(ObjectIdentifier(p))
+                self.runOnRender {
+                    self.erodeBusy = false
+                    for (v, ch, dirs, folded) in results {
+                        let p = v.planet
+                        if v === self.vox && !ch.isEmpty { self.remesh(ch) }
+                        guard folded else { continue }
+                        // plants and rocks follow the new ground
+                        if p === self.cur {
+                            var drop = Set<ChunkKey>()
+                            for d in dirs.prefix(120) { for (k, _) in p.wantedChunks(near: d * p.R, radius: 12) { drop.insert(k) } }
+                            for k in drop { if let c = p.chunks[k] { c.decor?.removeFromParentNode(); c.minables.forEach { $0.removeFromParentNode() }; p.chunks[k] = nil } }
+                        }
+                        self.meshRebuild.insert(ObjectIdentifier(p))
+                    }
+                }
             }
         }
-        // rebuild changed planet meshes in the background (at most one at a time)
-        if !meshBuilding, let p = planets.first(where: { meshRebuild.contains(ObjectIdentifier($0)) }) {
+        // rebuild changed planet meshes in the background: one at a time, at most every 15 s
+        if !meshBuilding, time - lastMeshRebuild > 15, let p = planets.first(where: { meshRebuild.contains(ObjectIdentifier($0)) }) {
+            lastMeshRebuild = time
             meshRebuild.remove(ObjectIdentifier(p))
             meshBuilding = true
             DispatchQueue.global(qos: .utility).async {

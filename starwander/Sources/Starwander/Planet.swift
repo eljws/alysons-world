@@ -226,6 +226,7 @@ final class PlanetObj {
     var hasSea: Bool { spec.hasOcean || spec.lavaSea }
     var seaR: Float { spec.radius + spec.seaLevel }
     func surfR(_ d: V3) -> Float { spec.radius + surf.height(d) + edits.delta(d) }
+    func surfR(_ d: V3, _ s: TerrainEdits.Sampler) -> Float { spec.radius + surf.height(d) + s.delta(d) }
     /// Height above the base radius: the planet formula plus the re-compressed edits (L2).
     func height(_ d: V3) -> Float { surf.height(d) + edits.delta(d) }
     func groundR(_ d: V3) -> Float { hasSea ? max(surfR(d), seaR) : surfR(d) }
@@ -353,13 +354,15 @@ final class PlanetObj {
     /// The smooth planet mesh (with level-of-detail versions), including the terrain edits.
     func buildTerrainGeometry() -> SCNGeometry {
         let ed = edits
-        let high = surf.mesh(res: surf.N, extra: ed.isEmpty ? nil : { ed.delta($0) })
-        let mid = surf.mesh(res: 96, extra: ed.isEmpty ? nil : { ed.delta($0) })
+        let ver = ed.version
+        let s = ed.sampler()
+        let high = surf.mesh(res: surf.N, extra: s.isEmpty ? nil : { s.delta($0) })
+        let mid = surf.mesh(res: 96, extra: s.isEmpty ? nil : { s.delta($0) })
         let low = surf.mesh(res: 40)
         if let tm = terrainMat { for g in [high, mid, low] { g.materials = [tm] } }
         high.levelsOfDetail = [SCNLevelOfDetail(geometry: mid, worldSpaceDistance: CGFloat(spec.radius * 2.6)),
                                SCNLevelOfDetail(geometry: low, worldSpaceDistance: CGFloat(spec.radius * 9))]
-        meshVersion = ed.version
+        meshVersion = ver
         return high
     }
 

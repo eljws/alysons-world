@@ -18,7 +18,8 @@ struct CK: Hashable { var x: Int32; var y: Int32; var z: Int32 }
 /// The differences of one chunk: block index → absolute material. Only blocks that differ from the formula.
 final class ChunkDiff {
     var cells: [UInt16: UInt8] = [:]
-    var editTime: Double = 0
+    var editTime: Double = 0 { didSet { nextCheck = 0 } }
+    var nextCheck: Double = 0      // erosion: nothing in this chunk expires before this game time
 }
 
 struct VoxMesh {
@@ -41,7 +42,6 @@ final class VoxelWorld {
     private let lock = NSLock()
     private(set) var dirty = false
     private(set) var savedBytes = 0
-    var lastFoldDirs: [V3] = []
     private let soilC: V3, rockC: V3, sandC: V3
 
     var chunkM: Float { Float(VoxelWorld.CS) * bs }
@@ -68,11 +68,13 @@ final class VoxelWorld {
     // MARK: Formula and differences
 
     /// The formula: what this block is when nobody has changed it.
-    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 {
+    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32) -> UInt8 { baseMat(x, y, z, planet.edits.sampler()) }
+
+    func baseMat(_ x: Int32, _ y: Int32, _ z: Int32, _ es: TerrainEdits.Sampler) -> UInt8 {
         let p = V3(Float(x) + 0.5, Float(y) + 0.5, Float(z) + 0.5) * bs
         let r = simd_length(p)
         let d = p / r
-        let sr = planet.surfR(d)
+        let sr = planet.surfR(d, es)
         let depth = sr - r
         if depth < 0 { return AIR }
         let sandy = planet.spec.biome == .desert || (planet.hasSea && sr < planet.seaR + 0.8)
@@ -151,11 +153,12 @@ final class VoxelWorld {
         let s = chunkM
         let o = V3(Float(c.x), Float(c.y), Float(c.z)) * s
         let margin = s * 0.9 + 0.6
+        let es = planet.edits.sampler()
         var allAir = true, allSolid = true
         for k in 0..<27 {
             let p = o + V3(Float(k % 3), Float((k / 3) % 3), Float(k / 9)) * (s * 0.5)
             let r = simd_length(p)
-            let sr = planet.surfR(p / r)
+            let sr = planet.surfR(p / r, es)
             if r - sr < margin { allAir = false }
             if sr - r < margin { allSolid = false }
         }
@@ -186,10 +189,11 @@ final class VoxelWorld {
         var pad = [UInt8](repeating: 0, count: P * P * P)
         let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
         // one thread per chunk (many chunks are built side by side)
+        let es = planet.edits.sampler()
         for zi in 0..<P {
             for yi in 0..<P {
                 for xi in 0..<P {
-                    pad[zi * P * P + yi * P + xi] = baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1)
+                    pad[zi * P * P + yi * P + xi] = baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1, es)
                 }
             }
         }
@@ -356,31 +360,40 @@ final class VoxelWorld {
 
     /// Every difference has a lifetime (a pure function of its position), so this gives the same
     /// answer whether it runs every few seconds or once after a long time away.
-    func erode(now: Double, settings s: WorldSettings) -> Set<CK> {
-        guard s.erosionOn else { return [] }
+    func erode(now: Double, settings s: WorldSettings) -> (Set<CK>, [V3]) {
+        guard s.erosionOn else { return ([], []) }
+        let es = planet.edits.sampler()
         let halfLife = s.erosionHalfLifeDays * 86400
         let mean = halfLife / log(2.0)
         let seed = planet.spec.seed ^ 0xE20
         lock.lock()
-        let snap = diffs.map { ($0.key, $0.value.cells, $0.value.editTime) }
+        let snap = diffs.filter { $0.value.nextCheck <= now }.map { ($0.key, $0.value.cells, $0.value.editTime) }
         lock.unlock()
         var remove: [(CK, UInt16)] = []
+        var nextChecks: [(CK, Double, Double)] = []
         for (ck, cells, t0) in snap {
             let age = now - t0
             if age <= 0 { continue }
+            var soonest = Double.infinity
             for (i, m) in cells {
                 let ii = Int32(i)
                 let x = ck.x * VoxelWorld.CS + ii % VoxelWorld.CS
                 let y = ck.y * VoxelWorld.CS + (ii / VoxelWorld.CS) % VoxelWorld.CS
                 let z = ck.z * VoxelWorld.CS + ii / (VoxelWorld.CS * VoxelWorld.CS)
                 let u = Double(max(1e-6, hashF(Int(x), Int(y), Int(z), seed)))
-                let base = baseMat(x, y, z)
+                let base = baseMat(x, y, z, es)
                 let factor = (m != AIR && base == AIR) ? s.erosionPlacedFactor : ((m == AIR && base != AIR) ? s.erosionHoleFactor : 1)
-                if age > mean * -log(u) * factor { remove.append((ck, i)) }
+                let life = mean * -log(u) * factor
+                if age > life { remove.append((ck, i)) } else { soonest = min(soonest, life) }
             }
+            nextChecks.append((ck, t0, t0 + soonest))
         }
-        if remove.isEmpty { return [] }
+        lock.lock()
+        for (ck, t0, nc) in nextChecks where diffs[ck]?.editTime == t0 { diffs[ck]?.nextCheck = nc }
+        lock.unlock()
+        if remove.isEmpty { return ([], []) }
         var ch = Set<CK>()
+        var foldDirs: [V3] = []
         if s.recompressOn {
             // re-compression: fold the old changes into the terrain formula (L2), keeping the material
             let vol = bs * bs * bs
@@ -393,7 +406,7 @@ final class VoxelWorld {
                 let z = ck.z * VoxelWorld.CS + ii / (VoxelWorld.CS * VoxelWorld.CS)
                 lock.lock(); let m = diffs[ck]?.cells[i]; lock.unlock()
                 guard let mm = m else { continue }
-                let base = baseMat(x, y, z)
+                let base = baseMat(x, y, z, es)
                 let dir = simd_normalize(cellCenter(SIMD3(x, y, z)))
                 if mm != AIR && base == AIR { items.append((dir, vol)) }
                 else if mm == AIR && base != AIR { items.append((dir, -vol)) }
@@ -413,7 +426,7 @@ final class VoxelWorld {
                 let key = SIMD3<Int32>(Int32(q.x.rounded()), Int32(q.y.rounded()), Int32(q.z.rounded()))
                 if seen.insert(key).inserted { dirs.append(d) }
             }
-            lastFoldDirs = dirs
+            foldDirs = dirs
         }
         lock.lock()
         for (ck, i) in remove {
@@ -425,7 +438,7 @@ final class VoxelWorld {
         }
         dirty = true
         lock.unlock()
-        return ch
+        return (ch, foldDirs)
     }
 
     /// Admin: throw away every difference (the planet becomes pure formula again).

@@ -235,6 +235,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var diskBytes: Int = 0
     var meshRebuild = Set<ObjectIdentifier>()
     var meshBuilding = false
+    var erodeBusy = false
+    var lastMeshRebuild: Float = -100
     var appliedAA: SCNAntialiasingMode = .multisampling2X
 
     // test / screenshot mode
