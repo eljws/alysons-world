@@ -159,14 +159,14 @@ extension Game {
         voxBuilding[k] = gen
         let p = v.planet
         buildQ.async {
-            let t0 = CACurrentMediaTime()
+            let t0 = Hardware.threadCPU()
             var geo: SCNGeometry? = nil
             var verts = 0
             if v.classify(k) == .surface {
                 let m = v.mesh(k)
                 verts = m.count
                 geo = v.geometry(m)
-                if verts > 0 { Hardware.shared.recordChunk(ms: (CACurrentMediaTime() - t0) * 1000, verts: verts) }
+                if verts > 0 { Hardware.shared.recordChunk(ms: (Hardware.threadCPU() - t0) * 1000, verts: verts) }
             }
             self.runOnRender {
                 guard self.voxBuilding[k] == gen else { return }
@@ -312,8 +312,29 @@ extension Game {
 
     func erodeNow() {
         for (_, v) in voxWorlds {
+            let p = v.planet
+            let before = p.edits.version
+            v.lastFoldDirs = []
             let ch = v.erode(now: gameTime, settings: settings)
             if v === vox && !ch.isEmpty { remesh(ch) }
+            if p.edits.version != before {
+                // plants, rocks and the far-away planet mesh follow the new ground
+                if p === cur {
+                    var drop = Set<ChunkKey>()
+                    for d in v.lastFoldDirs.prefix(200) { for (k, _) in p.wantedChunks(near: d * p.R, radius: 12) { drop.insert(k) } }
+                    for k in drop { if let c = p.chunks[k] { c.decor?.removeFromParentNode(); c.minables.forEach { $0.removeFromParentNode() }; p.chunks[k] = nil } }
+                }
+                meshRebuild.insert(ObjectIdentifier(p))
+            }
+        }
+        // rebuild changed planet meshes in the background (at most one at a time)
+        if !meshBuilding, let p = planets.first(where: { meshRebuild.contains(ObjectIdentifier($0)) }) {
+            meshRebuild.remove(ObjectIdentifier(p))
+            meshBuilding = true
+            DispatchQueue.global(qos: .utility).async {
+                let g = p.buildTerrainGeometry()
+                self.runOnRender { p.terrainNode.geometry = g; self.meshBuilding = false }
+            }
         }
     }
 
@@ -360,7 +381,8 @@ extension Game {
             let saved = voxWorlds[p.spec.seed]?.savedBytes ?? 0
             let live = st.blocks * 3
             hud.world.isHidden = false
-            hud.world.text = "WORLD  \(p.spec.name): formula = seed (8 B) + \(st.blocks) changed blocks (\(fmtBytes(Double(max(saved, live)))))"
+            let ed = p.edits
+            hud.world.text = "WORLD  \(p.spec.name): formula = seed (8 B) + terrain edits \(ed.tileCount) tiles (\(fmtBytes(Double(ed.savedBytes > 0 ? ed.savedBytes : ed.tileCount * 512)))) + \(st.blocks) changed blocks (\(fmtBytes(Double(max(saved, live)))))"
                 + "   ·   universe save \(fmtBytes(Double(diskBytes)))   ·   as raw blocks: \(fmtBytes(raw)) (\(String(format: "%.0e", raw / Double(max(1, diskBytes)))) × bigger)"
         } else {
             hud.world.isHidden = true
@@ -371,6 +393,7 @@ extension Game {
             var s = GameStats()
             s.fps = fps; s.cpu = hw.cpuPercent; s.ram = hw.ramUsed; s.gpu = hw.gpuPercent; s.gpuMem = hw.gpuMem
             s.planet = cur?.spec.name ?? "-"
+            if let p = cur { s.editTiles = p.edits.tileCount; s.editBytes = p.edits.savedBytes }
             if let p = cur, let v = voxWorlds[p.spec.seed] {
                 let st = v.stats
                 s.diffBlocks = st.blocks; s.diffChunks = st.chunks; s.saveBytes = v.savedBytes
@@ -401,6 +424,7 @@ extension Game {
 
     func saveAll() {
         for (_, v) in voxWorlds where v.dirty { v.save() }
+        for p in planets where p.edits.dirty { p.edits.save() }
         guard started || env["SW_SAVE"] != nil else { return }
         let st = SaveState(systemIndex: sys.spec.index, planetIndex: planets.firstIndex { $0 === (mode == .walk ? cur : shipPlanet ?? cur) } ?? 0,
                            gameTime: gameTime, crystals: crystals, stone: stone, bio: bio, finds: finds, jumps: jumps, xp: xp,

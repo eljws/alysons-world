@@ -42,6 +42,10 @@ struct WorldSettings: Codable, Equatable {
     // Hardware
     var hardwareOverride = false
     var showPerformance = true
+
+    // Graphics
+    var antialiasing: Int = 2                 // 0 = off, 2 = 2×, 4 = 4×
+    var shadows = true
 }
 
 final class SettingsStore {

@@ -125,7 +125,7 @@ final class PlanetSurface {
     }
 
     /// Builds the terrain mesh at resolution n (n == N reuses the stored grid).
-    func mesh(res n: Int) -> SCNGeometry {
+    func mesh(res n: Int, extra: ((V3) -> Float)? = nil) -> SCNGeometry {
         let Wn = n + 3
         let hs = n == N ? g : sampleGrid(n: n)
         let vpf = (n + 1) * (n + 1)
@@ -142,13 +142,14 @@ final class PlanetSurface {
                 let f = it / (n + 1), j = it % (n + 1)
                 @inline(__always) func P(_ ii: Int, _ jj: Int) -> V3 {
                     let a = -1 + 2 * Float(ii) / Float(n), b = -1 + 2 * Float(jj) / Float(n)
-                    return dirOf(f, a, b) * (R + hp[f * Wn * Wn + (jj + 1) * Wn + ii + 1])
+                    let dd = dirOf(f, a, b)
+                    return dd * (R + hp[f * Wn * Wn + (jj + 1) * Wn + ii + 1] + (extra?(dd) ?? 0))
                 }
                 for i in 0...n {
                     let p = P(i, j)
                     let nr = simd_normalize(simd_cross(P(i + 1, j) - P(i - 1, j), P(i, j + 1) - P(i, j - 1)))
                     let d = simd_normalize(p)
-                    let h = hp[f * Wn * Wn + (j + 1) * Wn + i + 1]
+                    let h = hp[f * Wn * Wn + (j + 1) * Wn + i + 1] + (extra?(d) ?? 0)
                     let c = linear(self.color(h, 1 - simd_dot(nr, d), d))
                     let k = f * vpf + j * (n + 1) + i
                     pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z
@@ -224,10 +225,19 @@ final class PlanetObj {
     var R: Float { spec.radius }
     var hasSea: Bool { spec.hasOcean || spec.lavaSea }
     var seaR: Float { spec.radius + spec.seaLevel }
-    func surfR(_ d: V3) -> Float { spec.radius + surf.height(d) }
+    func surfR(_ d: V3) -> Float { spec.radius + surf.height(d) + edits.delta(d) }
+    /// Height above the base radius: the planet formula plus the re-compressed edits (L2).
+    func height(_ d: V3) -> Float { surf.height(d) + edits.delta(d) }
     func groundR(_ d: V3) -> Float { hasSea ? max(surfR(d), seaR) : surfR(d) }
 
-    init(spec: PlanetSpec) {
+    let edits: TerrainEdits
+    var terrainNode = SCNNode()
+    var meshVersion = 0
+
+    init(spec: PlanetSpec, systemIndex: Int) {
+        let st = SettingsStore.shared.current
+        edits = TerrainEdits(radius: spec.radius, res: Float(st.l2Detail), tile: Float(st.l2Tile),
+                             url: SaveDir.system(systemIndex).appendingPathComponent("\(spec.seed).l2"))
         self.spec = spec
         surf = PlanetSurface(spec: spec)
         node.simdPosition = spec.position
@@ -250,13 +260,8 @@ final class PlanetObj {
         terrainMat = tm
         mats.append(tm)
 
-        let high = surf.mesh(res: surf.N)
-        let mid = surf.mesh(res: 96)
-        let low = surf.mesh(res: 40)
-        for g in [high, mid, low] { g.materials = [tm] }
-        high.levelsOfDetail = [SCNLevelOfDetail(geometry: mid, worldSpaceDistance: CGFloat(spec.radius * 2.6)),
-                               SCNLevelOfDetail(geometry: low, worldSpaceDistance: CGFloat(spec.radius * 9))]
-        let tn = SCNNode(geometry: high)
+        let tn = SCNNode(geometry: buildTerrainGeometry())
+        terrainNode = tn
         tn.castsShadow = true
         tn.categoryBitMask = CAT_WORLD
         node.addChildNode(tn)
@@ -345,6 +350,19 @@ final class PlanetObj {
         for m in ms where !mats.contains(where: { $0 === m }) { mats.append(m) }
     }
 
+    /// The smooth planet mesh (with level-of-detail versions), including the terrain edits.
+    func buildTerrainGeometry() -> SCNGeometry {
+        let ed = edits
+        let high = surf.mesh(res: surf.N, extra: ed.isEmpty ? nil : { ed.delta($0) })
+        let mid = surf.mesh(res: 96, extra: ed.isEmpty ? nil : { ed.delta($0) })
+        let low = surf.mesh(res: 40)
+        if let tm = terrainMat { for g in [high, mid, low] { g.materials = [tm] } }
+        high.levelsOfDetail = [SCNLevelOfDetail(geometry: mid, worldSpaceDistance: CGFloat(spec.radius * 2.6)),
+                               SCNLevelOfDetail(geometry: low, worldSpaceDistance: CGFloat(spec.radius * 9))]
+        meshVersion = ed.version
+        return high
+    }
+
     // MARK: Chunks of plants and rocks
 
     func buildChunk(_ k: ChunkKey, mined: Set<String>) -> Chunk {
@@ -368,11 +386,11 @@ final class PlanetObj {
                 let ja = hashF(i, j, k.f + 10, seed), jb = hashF(i, j, k.f + 20, seed)
                 let a = -1 + 2 * (Float(i) + ja) / Float(n), b = -1 + 2 * (Float(j) + jb) / Float(n)
                 let d = dirOf(k.f, a, b)
-                let h = surf.height(d)
+                let h = height(d)
                 if hasSea && h < spec.seaLevel + 0.7 { continue }
                 let e: Float = 0.003
-                let h1 = surf.height(simd_normalize(d + FACES[k.f].u * e))
-                let h2 = surf.height(simd_normalize(d + FACES[k.f].v * e))
+                let h1 = height(simd_normalize(d + FACES[k.f].u * e))
+                let h2 = height(simd_normalize(d + FACES[k.f].v * e))
                 let slope = max(abs(h1 - h), abs(h2 - h)) / (spec.radius * e)
                 if slope > pr.maxSlope { continue }
                 let key = "\(seed)-\(k.f)-\(i)-\(j)"

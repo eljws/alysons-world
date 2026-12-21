@@ -60,7 +60,7 @@ final class SystemBuild {
         let lock = NSLock()
         var tmp = [PlanetObj?](repeating: nil, count: spec.planets.count)
         DispatchQueue.concurrentPerform(iterations: spec.planets.count) { i in
-            let p = PlanetObj(spec: spec.planets[i])
+            let p = PlanetObj(spec: spec.planets[i], systemIndex: spec.index)
             lock.lock(); tmp[i] = p; lock.unlock()
         }
         ps = tmp.compactMap { $0 }
@@ -233,6 +233,9 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var benchChecked = false
     var diskTimer: Float = 0
     var diskBytes: Int = 0
+    var meshRebuild = Set<ObjectIdentifier>()
+    var meshBuilding = false
+    var appliedAA: SCNAntialiasingMode = .multisampling2X
 
     // test / screenshot mode
     let env = ProcessInfo.processInfo.environment
@@ -246,7 +249,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         view.scene = scene
         view.overlaySKScene = hud.scene
         view.pointOfView = camNode
-        view.antialiasingMode = .multisampling4X
+        view.antialiasingMode = .multisampling2X
         view.preferredFramesPerSecond = 120
         view.rendersContinuously = true
         view.isPlaying = true
@@ -443,12 +446,12 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         for k in 0..<400 {
             let spread = Float(k) * 0.004
             let d = k == 0 ? best : simd_normalize(simd_normalize(d0) + r.dir() * spread)
-            let h = p.surf.height(d)
+            let h = p.height(d)
             if p.hasSea && h < p.spec.seaLevel + 2.5 { continue }
             var flat = true
             for (ox, oz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)] as [(Float, Float)] {
                 let e: Float = 22 / p.R
-                let hh = p.surf.height(simd_normalize(d + V3(ox * e, 0, oz * e)))
+                let hh = p.height(simd_normalize(d + V3(ox * e, 0, oz * e)))
                 if abs(hh - h) > 3.5 || (p.hasSea && hh < p.spec.seaLevel + 1) { flat = false; break }
             }
             if !flat { continue }
@@ -526,6 +529,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         padUsed = max(0, padUsed - 1.0 / 60)
         if inp.hit(Key.esc) && !paused { pause() }
         settings = SettingsStore.shared.current
+        applyGraphics()
         if !paused {
             time += dt
             if !settings.worldTimePaused { gameTime += Double(dt) * settings.gameHoursPerRealMinute * 60 }
@@ -579,6 +583,15 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         } else {
             inp.throttle = ps.r2 - ps.l2
         }
+    }
+
+    func applyGraphics() {
+        let aa: SCNAntialiasingMode = settings.antialiasing >= 4 ? .multisampling4X : (settings.antialiasing >= 2 ? .multisampling2X : .none)
+        if aa != appliedAA {
+            appliedAA = aa
+            DispatchQueue.main.async { self.view.antialiasingMode = aa }
+        }
+        if sunLight.light?.castsShadow != settings.shadows { sunLight.light?.castsShadow = settings.shadows }
     }
 
     func pickCurrentPlanet() {
@@ -1314,7 +1327,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard let path = env["SW_SHOT"], !shotDone else { return }
         let want = Int(env["SW_FRAMES"] ?? "150") ?? 150
         if frame == 2 { setupShot() }
-        if frame < want || buildsInFlight > 0 { return }
+        if frame < want || buildsInFlight > 0 || meshBuilding || !voxBuilding.isEmpty || (mode == .walk && cutCenter == nil && frame < want + 600) { return }
         shotDone = true
         if env["SW_SAVE"] != nil { started = true; saveAll() }
         DispatchQueue.main.async {

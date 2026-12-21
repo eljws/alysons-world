@@ -45,6 +45,13 @@ final class Hardware {
         }
     }
 
+    /// CPU time used by the calling thread (seconds): measures real work, not waiting.
+    static func threadCPU() -> Double {
+        var ts = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)
+        return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9
+    }
+
     /// Call often; samples about twice a second.
     func sample() {
         let now = Date()

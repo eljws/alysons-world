@@ -41,6 +41,7 @@ final class VoxelWorld {
     private let lock = NSLock()
     private(set) var dirty = false
     private(set) var savedBytes = 0
+    var lastFoldDirs: [V3] = []
     private let soilC: V3, rockC: V3, sandC: V3
 
     var chunkM: Float { Float(VoxelWorld.CS) * bs }
@@ -184,12 +185,11 @@ final class VoxelWorld {
         let P = CS + 2
         var pad = [UInt8](repeating: 0, count: P * P * P)
         let ox = c.x * VoxelWorld.CS, oy = c.y * VoxelWorld.CS, oz = c.z * VoxelWorld.CS
-        pad.withUnsafeMutableBufferPointer { bp in
-            DispatchQueue.concurrentPerform(iterations: P) { zi in
-                for yi in 0..<P {
-                    for xi in 0..<P {
-                        bp[zi * P * P + yi * P + xi] = self.baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1)
-                    }
+        // one thread per chunk (many chunks are built side by side)
+        for zi in 0..<P {
+            for yi in 0..<P {
+                for xi in 0..<P {
+                    pad[zi * P * P + yi * P + xi] = baseMat(ox + Int32(xi) - 1, oy + Int32(yi) - 1, oz + Int32(zi) - 1)
                 }
             }
         }
@@ -227,10 +227,10 @@ final class VoxelWorld {
                             if topC == nil {
                                 let p = V3(Float(gx) + 0.5, Float(gy) + 0.5, Float(gz) + 0.5) * bs
                                 let d = simd_normalize(p)
-                                let h = planet.surf.height(d)
+                                let h = planet.height(d)
                                 let e: Float = 0.004
                                 let F = FACES[planet.surf.faceCoords(d).0]
-                                let h1 = planet.surf.height(simd_normalize(d + F.u * e)), h2 = planet.surf.height(simd_normalize(d + F.v * e))
+                                let h1 = planet.height(simd_normalize(d + F.u * e)), h2 = planet.height(simd_normalize(d + F.v * e))
                                 let slope = min(1, (abs(h1 - h) + abs(h2 - h)) / (planet.R * e) * 0.5)
                                 topC = linear(planet.surf.color(h, slope * slope, d))
                             }
@@ -381,6 +381,40 @@ final class VoxelWorld {
         }
         if remove.isEmpty { return [] }
         var ch = Set<CK>()
+        if s.recompressOn {
+            // re-compression: fold the old changes into the terrain formula (L2), keeping the material
+            let vol = bs * bs * bs
+            var items: [(V3, Float)] = []
+            var folded = Set<CK>()
+            for (ck, i) in remove {
+                let ii = Int32(i)
+                let x = ck.x * VoxelWorld.CS + ii % VoxelWorld.CS
+                let y = ck.y * VoxelWorld.CS + (ii / VoxelWorld.CS) % VoxelWorld.CS
+                let z = ck.z * VoxelWorld.CS + ii / (VoxelWorld.CS * VoxelWorld.CS)
+                lock.lock(); let m = diffs[ck]?.cells[i]; lock.unlock()
+                guard let mm = m else { continue }
+                let base = baseMat(x, y, z)
+                let dir = simd_normalize(cellCenter(SIMD3(x, y, z)))
+                if mm != AIR && base == AIR { items.append((dir, vol)) }
+                else if mm == AIR && base != AIR { items.append((dir, -vol)) }
+                folded.insert(ck)
+            }
+            let keys = planet.edits.addVolume(items)
+            planet.edits.smooth(keys, strength: 0.35)
+            // the ground shape changed around the folded blocks: rebuild those chunks and their neighbours
+            for c in folded { for dz: Int32 in -1...1 { for dy: Int32 in -1...1 { for dx: Int32 in -1...1 {
+                ch.insert(CK(x: c.x + dx, y: c.y + dy, z: c.z + dz))
+            } } } }
+            // a few representative directions (about one per 2 m) so plants nearby can be refreshed
+            var seen = Set<SIMD3<Int32>>()
+            var dirs: [V3] = []
+            for (d, _) in items {
+                let q = d * (planet.R / 2)
+                let key = SIMD3<Int32>(Int32(q.x.rounded()), Int32(q.y.rounded()), Int32(q.z.rounded()))
+                if seen.insert(key).inserted { dirs.append(d) }
+            }
+            lastFoldDirs = dirs
+        }
         lock.lock()
         for (ck, i) in remove {
             diffs[ck]?.cells[i] = nil

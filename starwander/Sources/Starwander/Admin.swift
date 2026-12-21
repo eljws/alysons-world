@@ -22,6 +22,8 @@ struct GameStats {
     var bench = false
     var diskBytes = 0
     var rawBytes: Double = 0
+    var editTiles = 0
+    var editBytes = 0
 }
 
 final class AdminModel: ObservableObject {
@@ -68,7 +70,9 @@ struct AdminView: View {
                 Text(String(format: "FPS %.0f · CPU %.0f%% · RAM %@ · GPU %@ (%@)", st.fps, st.cpu, fmtBytes(Double(st.ram)),
                             st.gpu >= 0 ? String(format: "%.0f%%", st.gpu) : "?", fmtBytes(Double(st.gpuMem)))).monospacedDigit()
                 Text("Planet: \(st.planet) · game time \(days(st.gameTime)) · builder level \(st.level) (\(Int(st.xp)) XP)")
-                Text("Differences: \(st.diffBlocks) blocks in \(st.diffChunks) chunks · planet file \(fmtBytes(Double(st.saveBytes))) · formula: the seed (8 bytes)")
+                Text("Differences: \(st.diffBlocks) blocks in \(st.diffChunks) chunks · block file \(fmtBytes(Double(st.saveBytes)))")
+                Text("Formula: the seed (8 bytes) + terrain edits (L2) \(st.editTiles) tiles · \(fmtBytes(Double(st.editBytes)))")
+                Text("Planet files = this planet only. Universe save = every planet you changed in every system + your player, inventory and progress + settings.").font(.caption).foregroundStyle(.secondary)
                 Text("World metric: whole universe save \(fmtBytes(Double(st.diskBytes))) · this planet as raw blocks would be \(fmtBytes(st.rawBytes)) · compression \(String(format: "%.1e", st.rawBytes / Double(max(1, st.diskBytes)))) : 1")
                 Text("Real-block chunks shown: \(st.voxChunks) · \(st.voxVerts / 1000)k vertices · detail range \(st.detail) · brush \(String(format: "%.1f", st.brush * 2)) m wide")
             }
@@ -105,10 +109,10 @@ struct AdminView: View {
                 row("L2 detail", $m.s.l2Detail, 0.1...4, fmt: "%.2f", unit: " m")
                 row("L2 tile size", $m.s.l2Tile, 2...64, fmt: "%.0f", unit: " m")
                 row("Delete faded tile below", $m.s.fadeThreshold, 0...0.5, fmt: "%.2f")
-                Text("L0–L2 and re-compression are the next step; today the formula is the planet's built-in shape.").font(.caption).foregroundStyle(.secondary)
+                Text("L2 is live: old block changes are folded into L2 cells (detail and tile size are fixed per planet when its first edit is saved). L0/L1 come later.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Re-compression") {
-                Toggle("Re-compression on", isOn: $m.s.recompressOn)
+                Toggle("Old changes become terrain formula (keep their shape); off = nature restores the original", isOn: $m.s.recompressOn)
                 row("Minimum saving to change the formula", $m.s.recompressMinSaving, 0...0.9, fmt: "%.2f")
             }
             Section("Abandonment (for cities, coming soon)") {
@@ -131,6 +135,10 @@ struct AdminView: View {
                 }
                 Toggle("Override hardware limit (testing)", isOn: $m.s.hardwareOverride)
                 Toggle("Show FPS / CPU / RAM / GPU in the game", isOn: $m.s.showPerformance)
+                Picker("Edge smoothing (anti-aliasing)", selection: $m.s.antialiasing) {
+                    Text("Off (fastest)").tag(0); Text("2×").tag(2); Text("4× (sharpest, heavy at full resolution)").tag(4)
+                }
+                Toggle("Shadows", isOn: $m.s.shadows)
             }
             Section("Storage") {
                 HStack {

@@ -8,7 +8,7 @@ A native Mac game (Swift + SceneKit) about exploring an endless universe. It's a
 - Mine rocks and glowing pods, and find 💎 **star crystals** (look for the tall light beams, or press **C** to scan).
 - Jump in your ship, fly up through the clouds into space, and land on another planet.
 - Use a star crystal to **warp** to a brand new star system. It never runs out.
-- Near you, the ground is made of real **10 cm blocks**. Dig with click, build with right-click. Only your changes are saved, and over time nature slowly wears them away again.
+- Near you, the ground is made of real **10 cm blocks**. Dig with click, build with right-click. Only your changes are saved. Over time nature rounds them off and turns them into part of the planet's own formula, so a crater you dig stays forever but takes almost no space.
 - Your game is saved automatically and carries on where you left off.
 - An **admin panel** (**Cmd+,**) controls every rule: game speed, erosion, block detail, hardware warnings, and the storage numbers.
 
