@@ -13,6 +13,12 @@ Blocky 3D worlds you can play in the browser, on a computer, phone or tablet. Wa
 | 🕳️ **Rocket to the Black Hole** | https://eljws.github.io/alysons-world/rocket/ | A short film: countdown and launch, a trip past a black hole, and one of fifteen random endings (friendly aliens, a brand-new planet, home 50 years later (a flashback to planting a tree next to the rocket on the launch pad, then landing back on the same pad 50 years later to find the tree enormous, your best friend on a zimmer frame and Mum on a mobility scooter), a space whale that sings a duet with the rocket radio, a rainbow galaxy, the engine breaking, the black hole eating you, a planet that turns you into a baby, dino friends, mum flying in with your failed test and the sneaky Part 2, a tiny AI machine that copies itself across the whole vast universe (then ride its relays from star to star, forever, with the AI explaining how they fling ships across the universe), an alien that clones you, a sandworm whose giant mouth blooms open and swallows the whole ship, and going through the black hole into a blob dimension and a living room) |
 | 🎥 **Block Moves** | https://eljws.github.io/alysons-world/moves/ | 20 camera games you play with your body, hands, face and things from around the house (the camera picture stays on your device) |
 
+## Mac game
+
+| Game | Where | What it is |
+| --- | --- | --- |
+| 🪐 **Starwander** | [`starwander/`](starwander/) (build it on a Mac: `./starwander/build.sh`) | A realistic 3D space explorer: walk around whole planets, meet and name creatures, mine star crystals, fly to space and warp to endless new star systems |
+
 Each world saves on its own, so playing one never changes another.
 
 ## Controls
