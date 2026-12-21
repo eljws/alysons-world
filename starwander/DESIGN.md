@@ -96,6 +96,27 @@ An endless universe can't be simulated everywhere at once. The rule is: **simula
 
 **Determinism matters.** Everything (jobs, erosion, robot spreading) must come out identical whether it was simulated live or fast-forwarded. Every random choice comes from `hash(seed, place, time step)` and never from a live random generator. Each save stores which **generator version** made it, so improving the terrain code later doesn't scramble old worlds.
 
+## 4b. Processes: erosion, robots and people are the same mechanism
+
+Anything that changes the world is a **process** that moves it towards a target. Erosion, robots and (later) people only differ in their settings:
+
+| Setting | Erosion (nature) | Robots | People (sentient organics, later) |
+| --- | --- | --- | --- |
+| Target | Natural formula, smoothing over time | Formula + their Plans | Their own Plans: villages, farms, roads |
+| Speed | Very slow | Fast | Medium, grows with population |
+| Order of work | Most exposed first (peaks, edges, loose blocks) | Priority (supports first, nearest first) | Needs first (shelter, food, then beauty) |
+| Finest formula level it can write | Coarse only (it can only smooth) | Technology level | Culture level |
+| Materials | Return to raw ore, sand, soil | Mined, hauled, built | Gathered, crafted, traded |
+| Overall effect | Always compresses | Compresses (cleans, builds as equations) | Adds mess first, then organises |
+
+- **One engine:**
+  - The jobs are always "World ≠ this process's Target", taken in its order.
+  - The same lazy fast-forward applies: `rate × time away` jobs, chosen by hash, so the result is deterministic.
+  - When an area is finished, it is re-compressed (folded into the formula or a Plan, and the differences deleted).
+- **Several processes in one place:** each area follows the process with the highest strength there (presence × speed). Nature always runs underneath at its slow speed.
+- **Abandonment** (section 8b) is simply erosion becoming the strongest process once robots or people stop maintaining a place.
+- **People** are a later mechanic. They can build their own settlements, invite or resist robots, and have their places reclaimed by nature when they leave. They only need a new set of settings, not a new system.
+
 ## 5. Robots
 
 | Robot | Job |
@@ -168,7 +189,7 @@ For now, every rule's numbers are set by a "system administrator" panel rather t
 | --- | --- |
 | Time | Game speed (game hours per real minute), pause world time, jump forward by X days (to test) |
 | Abandonment | Time to abandoned, ruin, overgrown and reclaimed; material lifetimes; how much material is lost when it returns to the ground |
-| Erosion | Natural smoothing speed (`k`), how fast loose blocks weather away |
+| Processes | For each process (erosion, robots, later people): speed, order of work, finest formula level it can write, material rules, strength |
 | Formula granularity | Number of levels; detail and tile size of L0, L1, L2; block size; the threshold for deleting a faded tile |
 | Re-compression | On or off, how often it runs, minimum saving needed before the formula changes |
 | Robots | Work rates, spread speed across the universe, robot technology level (finest formula level they can write) |
