@@ -59,6 +59,12 @@ final class CityPlan {
     private var lotGrid: [SIMD2<Int32>: [Int32]] = [:]
     /// Jobs of the city without its sections (cities saved before sections existed were finished at this count).
     private(set) var baseTotal = 0
+    /// The futuristic buildings (smooth meshes; see Futura.swift) and their build order.
+    private(set) var futs: [FBuild] = []
+    private var futGrid: [SIMD2<Int32>: [Int32]] = [:]
+    private(set) var buildStart = 0
+    let lanes = 6                // buildings going up at the same time
+    private(set) var wallIndex = 0
     private let gridM: Float
     var gridMeters: Float { gridM }
     func hasGridEntry(_ k: SIMD2<Int32>) -> Bool { towerGrid[k] != nil || segGrid[k] != nil || lotGrid[k] != nil }
@@ -103,7 +109,7 @@ final class CityPlan {
         build(planet)
         _done = min(done, total)
         // a city finished before sections existed stays finished
-        if version < 2 && done >= Int(Double(baseTotal) * 0.995) { _done = total }
+        if version < 3 && done >= virtualJobs { _done = total }       // cities from before the futuristic buildings were finished
     }
 
     // MARK: Plan coordinates on the sphere (u, v = distances along the ground from the centre; h = height above the city level)
@@ -265,86 +271,43 @@ final class CityPlan {
             }
         }
         let ss = max(bs, min(0.5, R / 800))
-        // walls
-        for i in 0..<pts.count {
-            let a = pts[i], b = pts[(i + 1) % pts.count]
-            let d = b - a, len = simd_length(d), t = d / len
-            let n = SIMD2<Float>(-t.y, t.x)
-            for s in stride(from: Float(0), to: len, by: ss) { for h in stride(from: Float(0), to: wallH + 0.3 * S, by: ss) {
-                for w in stride(from: -wallT / 2, through: wallT / 2, by: max(ss, wallT)) {
-                    let q = a + t * s + n * w
-                    addSample(q.x, q.y, h, Double(ss * ss * min(wallT, ss)), phases: 3...6)
-                }
-            } }
-        }
-        // towers: outer shell finely, inside coarsely
-        for t in towers {
-            let side = t.half * 2
-            for k in 0..<4 {
-                for s in stride(from: Float(0), to: side, by: ss) { for h in stride(from: Float(0), to: t.height + 1.2 * S, by: ss) {
-                    let a = -t.half + s
-                    let off = t.half - shellT / 2
-                    let (du, dv): (Float, Float) = k == 0 ? (a, -off) : k == 1 ? (off, a) : k == 2 ? (-a, off) : (-off, -a)
-                    addSample(t.u + du, t.v + dv, h, Double(ss * ss * shellT), phases: 3...6)
-                } }
-            }
-            for a in stride(from: -t.half - 0.2 * S, to: t.half + 0.2 * S, by: ss) { for b in stride(from: -t.half - 0.2 * S, to: t.half + 0.2 * S, by: ss) {
-                for h in stride(from: t.height, to: t.height + 1.0 * S, by: ss) { addSample(t.u + a, t.v + b, h, Double(ss * ss * ss), phases: 3...6) }
-            } }
-            let ci: Float = t.half > 10 ? 1.0 : 0.25
-            for a in stride(from: -t.half + shellT, to: t.half - shellT, by: ci) { for b in stride(from: -t.half + shellT, to: t.half - shellT, by: ci) {
-                for h in stride(from: Float(0), to: t.height, by: min(ci, 0.25)) {
-                    addSample(t.u + a, t.v + b, h, Double(ci * ci * min(ci, 0.25)), phases: 5...6)
-                }
-            } }
-        }
         // plaza paving
         let ps = max(ss, R / 400)
         for b in stride(from: -R, through: R, by: ps) { for a in stride(from: -R, through: R, by: ps) {
             addSample(a, b, 0.1, Double(ps * ps * 0.2), phases: 2...2)
         } }
-        // depot
-        for s in stride(from: Float(-3 * S), to: 3 * S, by: ss) { for w in stride(from: Float(-2.2 * S), to: 2.2 * S, by: ss) {
-            let q = depotUV + depotDir * s + SIMD2(-depotDir.y, depotDir.x) * w
-            for h in stride(from: depotFloor - 0.3, to: depotFloor + 3.3 * S, by: max(ss, 0.3)) {
-                addSample(q.x, q.y, h, Double(ss * ss * max(ss, 0.3)), phases: 2...2)
-            }
-        } }
         let before = (2..<7).reduce(0.0) { $0 + binCount[$1].reduce(0, +) }
         baseTotal = virtualJobs + Int(before)
-        // sections: jittered samples through each lot (the jitter keeps thin parts counted fairly)
-        let ci: Float = 2
-        for l in lots {
-            let ext = max(l.hx, l.hy) + 2
-            let t = SIMD2(-l.n.y, l.n.x)
-            var i = 0
-            for b in stride(from: -ext, to: ext, by: ci) { for a in stride(from: -ext, to: ext, by: ci) {
-                for hh in stride(from: Float(0), to: l.top, by: ci) {
-                    i += 1
-                    let ja = hashF(i, l.seed, 1, seed) * ci, jb = hashF(i, l.seed, 2, seed) * ci, jh = hashF(i, l.seed, 3, seed) * ci
-                    let q = l.c + t * (a + ja) - l.n * (b + jb)
-                    addSample(q.x, q.y, hh + jh, Double(ci * ci * ci), phases: 3...6)
-                }
-            } }
-            // a fine layer at the ground for lawns, water and paths
-            for b in stride(from: -ext, to: ext, by: 1) { for a in stride(from: -ext, to: ext, by: 1) {
-                let q = l.c + t * a - l.n * b
-                addSample(q.x, q.y, 0.12, 0.25, phases: 2...2)
-            } }
-        }
         farKeys = farSet.map { ($0.key, $0.value.0, $0.value.1) }
 
-        let names = [("Mining", "⛏️"), ("Infrastructure", "🛤️"), ("Logistics", "📦"), ("Frame", "🏗️"), ("Shell", "🧱"), ("Interior", "🪜"), ("Furnishing", "💡")]
-        phases.append(Phase(name: names[0].0, emoji: names[0].1, start: 0, end: nMine))
-        phases.append(Phase(name: names[1].0, emoji: names[1].1, start: nMine, end: virtualJobs))
-        var start = virtualJobs
-        for k in 2..<7 {
-            phaseCount[k] = binCount[k].reduce(0, +)
-            let n = max(1, Int(phaseCount[k]))
-            phaseCount[k] = Double(n)
-            phases.append(Phase(name: names[k].0, emoji: names[k].1, start: start, end: start + n))
-            start += n
+        // the buildings: each lane builds one at a time, nearest the centre first
+        futs = makeFutura()
+        wallIndex = futs.firstIndex { $0.kind == .wall } ?? 0
+        var laneEnd = Array(repeating: 0.0, count: lanes)
+        let order = futs.indices.sorted { simd_length(futs[$0].c) < simd_length(futs[$1].c) }
+        for i in order {
+            let b = futs[i]
+            let vol = b.kind == .wall ? Double(outline.count) * 40 * Double(wallH) : Double(max(b.parts.reduce(Float(0)) { $0 + 4 * $1.2 * $1.3 * ($1.5 - $1.4) }, 4 * b.w * b.d * 0.5))
+            let len = max(1000, vol * 1000 * 0.2)            // in 10 cm block equivalents
+            let l = laneEnd.indices.min { laneEnd[$0] < laneEnd[$1] }!
+            futs[i].start = laneEnd[l]; futs[i].len = len; futs[i].lane = l
+            laneEnd[l] += len
+            let e = max(b.w, b.d) * 1.42 + 2
+            if b.kind != .wall && b.kind != .park {
+                for gy in Int32(floor((b.c.y - e) / gridM))...Int32(floor((b.c.y + e) / gridM)) { for gx in Int32(floor((b.c.x - e) / gridM))...Int32(floor((b.c.x + e) / gridM)) {
+                    futGrid[SIMD2(gx, gy), default: []].append(Int32(i))
+                } }
+            }
         }
+        let buildJobs = Int(laneEnd.max()! * Double(lanes))
+        phaseCount[2] = Double(max(1, Int(binCount[2].reduce(0, +))))
+        for k in 3..<7 { phaseCount[k] = 0; binCount[k] = binCount[k].map { _ in 0 } }
+        phases.append(Phase(name: "Mining", emoji: "⛏️", start: 0, end: nMine))
+        phases.append(Phase(name: "Infrastructure", emoji: "🛤️", start: nMine, end: virtualJobs))
+        buildStart = virtualJobs + Int(phaseCount[2])
+        phases.append(Phase(name: "Streets & plaza", emoji: "🛣️", start: virtualJobs, end: buildStart))
+        phases.append(Phase(name: "Buildings", emoji: "🏙️", start: buildStart, end: buildStart + buildJobs))
+        let start = buildStart + buildJobs
         total = start
     }
 
@@ -355,53 +318,26 @@ final class CityPlan {
     func query(_ u: Float, _ v: Float, _ h: Float, minT: Float) -> Hit? {
         if h < (minT > 0.5 ? -minT : -0.4) || h > maxH + 1 { return nil }
         let gk = SIMD2<Int32>(Int32(floor(u / gridM)), Int32(floor(v / gridM)))
-        if let list = towerGrid[gk] {
-            for ti in list {
-                let t = towers[Int(ti)]
-                let du = u - t.u, dv = v - t.v
-                let m = max(abs(du), abs(dv))
-                if m > t.half + 0.35 * S { continue }
-                if let hit = tower(t, du, dv, m, h, minT) { return hit }
-                if m <= t.half && h < t.height + 0.3 * S { return nil }      // empty space inside a tower
+        if h >= 0.2 {
+            if let list = futGrid[gk] {
+                let n = done
+                for bi in list {
+                    let b = futs[Int(bi)]
+                    if futSolid(b, u, v, h, built: futBuilt(Int(bi), n) * (b.h + 2)) { return Hit(phase: 9, mat: CONCRETE) }
+                }
             }
-        }
-        if let list = lotGrid[gk] {
-            for li in list { if let hit = lotHit(lots[Int(li)], u, v, h, minT) { return hit } }
-        }
-        if h < wallH + 0.35 * S, let list = segGrid[gk] {
-            let q = SIMD2(u, v)
-            for si in list {
-                let a = outline[Int(si)], b = outline[(Int(si) + 1) % outline.count]
-                let ab = b - a
-                let len2 = simd_dot(ab, ab)
-                let t = max(0, min(1, simd_dot(q - a, ab) / len2))
-                let dist = simd_length(q - (a + ab * t))
-                let wT = max(wallT, minT)
-                if dist > wT / 2 + 0.3 * S { continue }
-                let s = t * sqrt(len2)
-                if h >= wallH && h < wallH + 0.3 * S && Int(si) % 2 == 0 && s < max(0.3 * S, minT) && dist < 0.3 * S { return Hit(phase: 6, mat: LIGHTB) }
-                if dist > wT / 2 || h >= wallH { continue }
-                let post = s.truncatingRemainder(dividingBy: postEvery) < max(postW, minT)
-                if post || h > wallH - max(0.3 * S, minT) { return Hit(phase: 3, mat: METAL) }
-                let window = h > 0.42 * wallH && h < 0.65 * wallH && Int(s / postEvery) % 2 == 0
-                return Hit(phase: 4, mat: window ? GLASS : CONCRETE)
+            if h < wallH * 0.45, let list = segGrid[gk] {
+                let q = SIMD2(u, v)
+                for si in list {
+                    let a = outline[Int(si)], b = outline[(Int(si) + 1) % outline.count]
+                    if CityGround.segDist(q, a, b) < 1.0 && h < futBuilt(wallIndex, done) * wallH * 0.45 { return Hit(phase: 9, mat: CONCRETE) }
+                }
             }
+            return nil
         }
         // plaza paving over the whole city (flat stone tiles on the city grid)
         // far away the paving is one cell just below the ground line; the far mesh is lifted 0.2 m so its top meets the near paving
         if (minT > 0.5 ? (h < 0 && h >= -minT) : (h >= 0 && h < 0.2)) && shape.inside(SIMD2(u, v)) { return Hit(phase: 2, mat: groundMat(u, v, far: minT > 0.5)) }
-        // depot hall
-        let dq = SIMD2(u, v) - depotUV
-        let a = simd_dot(dq, depotDir), b = simd_dot(dq, SIMD2(-depotDir.y, depotDir.x))
-        let hl = 3 * S, hw = 2.2 * S
-        let dh = h - depotFloor
-        if abs(a) <= hl + 0.2 * S && abs(b) <= hw + 0.2 * S && dh >= -0.3 && dh < 3.3 * S {
-            if dh < 0 { return Hit(phase: 2, mat: CONCRETE) }
-            if dh >= 3 * S { return Hit(phase: 2, mat: METAL) }
-            if abs(a) > hl || abs(b) > hw { return nil }
-            let wall = abs(a) > hl - max(0.25, minT) || abs(b) > hw - max(0.25, minT)
-            if wall && !(a > hl - 0.5 && abs(b) < 1.0 * S && dh < 2.2 * S) { return Hit(phase: 2, mat: METAL) }
-        }
         return nil
     }
 
@@ -524,6 +460,7 @@ final class CityPlan {
         let (u, v, h) = toPlan(p)
         if h < -0.5 || h > maxH + 1 || u * u + v * v > (radius + 30 * S) * (radius + 30 * S) { return nil }
         guard let hit = query(u, v, h, minT: 0) else { return nil }
+        if hit.phase == 9 { return hit.mat }           // a building's solid shape (it is drawn as a mesh)
         return built(hit.phase, h, u, v, front()) ? hit.mat : nil
     }
 
@@ -579,6 +516,7 @@ final class CityPlan {
             let h = gs.cutFront.isFinite ? gs.cutFront : (gs.fillFront.isFinite ? gs.fillFront : 0)
             return fromPlan(cos(a) * r, sin(a) * r, min(h, 2))
         }
+        if n >= buildStart { return futWorkPoint(i, t, n) ?? fromPlan(0, 0, maxH) }
         let f = front()
         guard f.0 < 7 else { return fromPlan(0, 0, maxH) }
         var b = f.1
@@ -609,7 +547,7 @@ final class CityPlan {
     // MARK: Saving (parameters + progress only)
 
     /// 2 = with street-grid sections.
-    static let version = 2
+    static let version = 3
     struct Record: Codable { var center: [Float]; var radius: Float; var seed: UInt64; var created: Double; var done: Int; var version: Int? }
     var record: Record { Record(center: [center.x, center.y, center.z], radius: radius, seed: seed, created: created, done: done, version: CityPlan.version) }
 }
@@ -731,7 +669,7 @@ extension CityPlan {
         var any = false
         for zi in 0..<P { for yi in 0..<P { for xi in 0..<P {
             let u = (i0 + Float(xi) - 0.5) * cell, v = (j0 + Float(yi) - 0.5) * cell, h = (k0 + Float(zi) - 0.5) * cell
-            if let hit = query(u, v, h, minT: far ? cell : 0), (!far || hit.phase <= 4 || hit.mat == LIGHTB), built(hit.phase, h, u, v, f) {
+            if let hit = query(u, v, h, minT: far ? cell : 0), hit.phase == 2, built(hit.phase, h, u, v, f) {
                 pad[zi * P * P + yi * P + xi] = hit.mat
                 if xi > 0 && yi > 0 && zi > 0 && xi < P - 1 && yi < P - 1 && zi < P - 1 { any = true }
             } else if h < 0.5 * cell, solidGround(fromPlan(u, v, h)) {
@@ -822,6 +760,7 @@ extension CityPlan {
 extension CityPlan {
     /// Ceiling lights of the rooms around you, if you are inside a tower (planet-local positions).
     func roomLights(_ p: V3) -> [V3] {
+        if !futs.isEmpty { return [] }
         let (u, v, h) = toPlan(p)
         for t in towers {
             let du = u - t.u, dv = v - t.v

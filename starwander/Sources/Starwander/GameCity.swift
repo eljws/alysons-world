@@ -84,6 +84,7 @@ extension Game {
     func attachCity(_ plan: CityPlan, to p: PlanetObj) {
         if let f = env["SW_CITYDONE"], let fr = Double(f) { plan.done = Int(fr * Double(plan.total)) }
         print("city plan: \(plan.total) jobs, phases: \(plan.phases.map { "\($0.name)=\($0.end - $0.start)" }.joined(separator: " ")) done=\(plan.done) far=\(plan.farKeys.count) lots=\(plan.lots.count) whole=\(plan.lots.filter { $0.whole }.count)")
+        print("models: \(ModelLibrary.shared.models.map { "\($0.name) \($0.size)" }) errors: \(ModelLibrary.shared.errors) imported lots: \(plan.futs.filter { $0.kind == .imported }.count)")
         let v = voxelWorld(for: p)
         v.city = plan
         cities[ObjectIdentifier(p)] = plan
@@ -188,6 +189,7 @@ extension Game {
             self.remesh(self.voxReady)
             for (_, n) in self.cityNodes { n.removeFromParentNode() }
             self.cityNodes.removeAll()
+            self.clearFutura()
             for (_, n) in self.cityNear { n.removeFromParentNode() }
             self.cityNear.removeAll(); self.cityNearReady.removeAll()
             self.cityStructDirty.removeAll()
@@ -231,7 +233,7 @@ extension Game {
                 pendingCityRange = (min(pendingCityRange?.0 ?? a, a), c.done)
                 if newPhase != oldPhase || c.finished {
                     let ph = c.phases[min(newPhase, c.phases.count - 1)]
-                    hud.showCard(c.finished ? "🏙️ SNOWFLAKE CITY FINISHED!" : "\(ph.emoji) PHASE \(newPhase + 1) OF 7: \(ph.name.uppercased())",
+                    hud.showCard(c.finished ? "🏙️ SNOWFLAKE CITY FINISHED!" : "\(ph.emoji) PHASE \(newPhase + 1) OF \(c.phases.count): \(ph.name.uppercased())",
                                  c.finished ? "\(c.total.formatted()) blocks built, saved as just a few numbers." : "\(c.phases[oldPhase].name) is done.", time: 4)
                     audio.play(.crystal)
                     if oldPhase <= 1 { meshRebuild.insert(ObjectIdentifier(p)); lastMeshRebuild = -100; p.cityGround = c.groundState() }
@@ -260,6 +262,8 @@ extension Game {
                     remesh(site)
                     meshRebuild.insert(ObjectIdentifier(p))
                 }
+            } else if a >= c.buildStart {
+                pendingCityRange = nil
             } else {
                 pendingCityRange = nil
                 let (h0, h1) = c.heightBand(from: a, to: b)
@@ -278,6 +282,7 @@ extension Game {
             }
         }
         updateCityMeshes()
+        updateFutura(dt)
         updateRobots(dt)
     }
 
@@ -314,10 +319,11 @@ extension Game {
         let ci = Int32(floor(pu / cm)), cj = Int32(floor(pv / cm)), ck = Int32(floor(ph / cm))
         let N = Int32(detailN) + 1
         var todo: [(PK, Int32)] = []
-        for dk in -N...N { for dj in -N...N { for di in -N...N {
-            let k = PK(i: ci + di, j: cj + dj, k: ck + dk)
+        _ = ck
+        for kk in Int32(-1)...0 { for dj in -N...N { for di in -N...N {
+            let k = PK(i: ci + di, j: cj + dj, k: kk)
             if cityNearReady.contains(k) || cityNearBuilding[k] != nil { continue }
-            todo.append((k, di * di + dj * dj + dk * dk))
+            todo.append((k, di * di + dj * dj))
         } } }
         todo.sort { $0.1 < $1.1 }
         for (k, _) in todo.prefix(max(0, 8 - cityNearBuilding.count)) {
@@ -336,10 +342,10 @@ extension Game {
                 }
             }
         }
-        for (k, n) in cityNear where abs(k.i - ci) > N + 1 || abs(k.j - cj) > N + 1 || abs(k.k - ck) > N + 1 {
+        for (k, n) in cityNear where abs(k.i - ci) > N + 1 || abs(k.j - cj) > N + 1 {
             n.removeFromParentNode(); cityNear[k] = nil; cityNearReady.remove(k)
         }
-        if cityNearReady.count > 4000 { cityNearReady = cityNearReady.filter { abs($0.i - ci) <= N + 1 && abs($0.j - cj) <= N + 1 && abs($0.k - ck) <= N + 1 } }
+        if cityNearReady.count > 4000 { cityNearReady = cityNearReady.filter { abs($0.i - ci) <= N + 1 && abs($0.j - cj) <= N + 1 } }
     }
 
     func place(_ dict: inout [PK: SCNNode], _ k: PK, _ geo: SCNGeometry?, _ origin: V3, _ p: PlanetObj) {
@@ -437,6 +443,7 @@ extension Game {
             return
         }
         voxWorlds[p.spec.seed]?.setNight(1 - day)
+        FuturaMats.shared.setNight(1 - day)
         let spots = mode == .walk ? c.roomLights(pPos - p.center) : []
         while roomLights.count < 3 {
             let l = SCNLight()
@@ -465,7 +472,9 @@ extension Game {
             let mark = n >= ph.end ? "✅" : (n >= ph.start ? "▶️" : "⬜️")
             s += "\(mark) \(i + 1). \(ph.emoji) \(ph.name)\(n >= ph.start && n < ph.end ? "  \(pct)%" : "")\n"
         }
-        s += "\(n.formatted()) / \(c.total.formatted()) blocks\nSaved as: blueprint + 1 counter"
+        let up = c.futs.indices.filter { c.futBuilt($0, n) >= 1 }.count, going = c.futActive(n).count
+        s += "🏢 \(up) of \(c.futs.count) buildings finished\(going > 0 ? ", \(going) going up" : "")\n"
+        s += "\(n.formatted()) / \(c.total.formatted()) jobs\nSaved as: blueprint + 1 counter"
         return s
     }
 }

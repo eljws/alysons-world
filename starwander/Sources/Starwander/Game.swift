@@ -249,6 +249,11 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var roomLights: [SCNNode] = []
     var cityStructDirty = Set<PK>()
     var cityNodes: [PK: SCNNode] = [:]
+    var futNodes: [Int: FutNode] = [:]
+    var futQueue: [Int] = []
+    var futPlan: CityPlan? = nil
+    var futBuilding = 0
+    var futT: Float = 0
     var cityNear: [PK: SCNNode] = [:]
     var cityNearReady = Set<PK>()
     var cityNearBuilding: [PK: Int] = [:]
@@ -1389,7 +1394,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         guard let path = env["SW_SHOT"], !shotDone else { return }
         let want = Int(env["SW_FRAMES"] ?? "150") ?? 150
         if frame == 2 { setupShot() }
-        if frame < want || buildsInFlight > 0 || meshBuilding || !voxBuilding.isEmpty || !cityNearBuilding.isEmpty || farBuilding > 0 || (mode == .walk && cutCenter == nil && frame < want + 600) { return }
+        if frame < want || buildsInFlight > 0 || meshBuilding || !voxBuilding.isEmpty || !cityNearBuilding.isEmpty || farBuilding > 0 || futBuilding > 0 || (futPlan != nil && !futQueue.isEmpty) || (mode == .walk && cutCenter == nil && frame < want + 600) { return }
         shotDone = true
         if env["SW_SAVE"] != nil { started = true; saveAll() }
         DispatchQueue.main.async {

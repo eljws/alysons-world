@@ -257,6 +257,33 @@ Cities are filled with reusable **sections**: small building pieces that are equ
 
 There are 28 section types so far, and about 60 variants with colours and options. The plan is to grow to about 200 and add a section gallery in the admin panel.
 
+## 6d. Futuristic buildings (smooth meshes)
+
+Buildings are no longer made of blocks. They are smooth 3D models generated in code with the same steps Blender uses: lathe, loft, sweep, bevelled rounded rectangles and arrays. Only the ground (streets, plaza, terrain) stays in blocks.
+
+- **Designs:**
+  - twisting glass spire
+  - diagrid tower
+  - ring-stack tower with sky gardens
+  - terrace garden tower
+  - dome habitat
+  - arcology
+  - ribbon blob tower
+  - twin towers with sky bridges
+  - landing pad pylon with shuttle pod
+  - wave pavilion
+  - crystal shards
+  - solar tree park
+  - city ring wall
+  - hangar
+- **Materials:** PBR glass with lit windows at night, white composite panels, brushed metal and glowing light lines.
+- **Curvature:** each mesh is modelled flat and bent along the planet's curve vertex by vertex.
+- **Distance versions:** each building has a detailed and a simple version, switched by distance.
+- **Construction:** 6 lanes of robots build one building each at a time, starting nearest the centre. A metal frame rises first and the skin follows behind a cut line, done in the shader, so it costs nothing to store.
+- **Collision:** each building has a simple invisible shape in the city equation, used for walking and digging.
+- **Storage:** still blueprint + 1 counter.
+- **Your own Blender models:** put .usdz, .usdc, .obj or .scn files in `~/Library/Application Support/Starwander/sections/`. About a quarter of the normal lots then use them, scaled down to fit (see ModelImport.swift).
+
 ## 8. Saving (persistent and endless)
 
 ```
