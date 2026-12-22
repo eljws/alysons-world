@@ -400,8 +400,10 @@ extension Game {
             let live = st.blocks * 3
             hud.world.isHidden = false
             let ed = p.edits
-            hud.world.text = "WORLD  \(p.spec.name): formula = seed (8 B) + terrain edits \(ed.tileCount) tiles (\(fmtBytes(Double(ed.savedBytes > 0 ? ed.savedBytes : ed.tileCount * 512)))) + \(st.blocks) changed blocks (\(fmtBytes(Double(max(saved, live)))))"
-                + "   ·   universe save \(fmtBytes(Double(diskBytes)))   ·   as raw blocks: \(fmtBytes(raw)) (\(String(format: "%.0e", raw / Double(max(1, diskBytes)))) × bigger)"
+            let l2 = Double(ed.savedBytes > 0 ? ed.savedBytes : ed.tileCount * 512)
+            let l1 = Double(max(saved, live))
+            hud.world.text = "WORLD \(p.spec.name)   L0 formula 8 B   ·   L1 blocks \(st.blocks) (\(fmtBytes(l1)))   ·   L2 edits \(ed.tileCount) tiles (\(fmtBytes(l2)))   ·   L3 not built yet"
+                + "   ·   save \(fmtBytes(Double(diskBytes)))   ·   raw \(fmtBytes(raw)) (\(String(format: "%.0e", raw / Double(max(1, diskBytes))))×)"
         } else {
             hud.world.isHidden = true
         }
