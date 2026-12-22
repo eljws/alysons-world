@@ -40,7 +40,8 @@ extension Game {
         return r.isEmpty ? [min(maxR, 0.3)] : r
     }
     var unlockedRanges: [Int] {
-        let n = settings.progressionOn ? min(Game.RANGES.count, level + 2) : Game.RANGES.count
+        // ranges up to 14 chunks (45 m of real blocks) are always open; the biggest unlocks with levels
+        let n = settings.progressionOn ? min(Game.RANGES.count, max(7, level + 5)) : Game.RANGES.count
         let r = Game.RANGES.prefix(n).filter { $0 <= settings.maxDetailChunks }
         return r.isEmpty ? [max(1, min(2, settings.maxDetailChunks))] : Array(r)
     }

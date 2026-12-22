@@ -8,8 +8,8 @@ struct WorldSettings: Codable, Equatable {
 
     // Formula granularity
     var blockSize: Double = 0.1               // metres (applies to planets you haven't changed yet)
-    var maxDetailChunks: Int = 10             // admin limit for the real-block range (chunks of 32 blocks each side)
-    var defaultDetailChunks: Int = 4
+    var maxDetailChunks: Int = 20             // admin limit for the real-block range (chunks of 32 blocks each side)
+    var defaultDetailChunks: Int = 10
     var maxBrushM: Double = 4                 // widest dig/build brush, metres
     var l0Detail: Double = 30                 // metres (formula levels, used by re-compression)
     var l1Detail: Double = 4
