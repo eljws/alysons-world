@@ -42,7 +42,7 @@ enum Key {
     static let w: UInt16 = 13, a: UInt16 = 0, s: UInt16 = 1, d: UInt16 = 2, e: UInt16 = 14, f: UInt16 = 3, c: UInt16 = 8
     static let j: UInt16 = 38, space: UInt16 = 49, esc: UInt16 = 53, q: UInt16 = 12, up: UInt16 = 126, down: UInt16 = 125
     static let left: UInt16 = 123, right: UInt16 = 124
-    static let lbracket: UInt16 = 33, rbracket: UInt16 = 30, g: UInt16 = 5, b: UInt16 = 11
+    static let lbracket: UInt16 = 33, rbracket: UInt16 = 30, g: UInt16 = 5, b: UInt16 = 11, p: UInt16 = 35
 }
 
 /// Everything that makes up one star system in the scene.
@@ -576,6 +576,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             if inp.hit(Key.lbracket) { cycleBrush(-1) }
             if inp.hit(Key.rbracket) { cycleBrush(1) }
             if inp.hit(Key.g) { cycleDetail() }
+            if inp.hit(Key.p) { userShot() }
             if inp.hit(Key.b) { orderCity() }
             switch mode {
             case .walk: updateWalk(dt, inp)

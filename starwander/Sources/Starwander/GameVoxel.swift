@@ -356,6 +356,30 @@ extension Game {
         }
     }
 
+    /// Key P: saves a picture of the game plus where you are, in the save folder's "shots" folder.
+    func userShot() {
+        var info = "mode \(mode) detail \(detailN) gameTime \(Int(gameTime))\n"
+        if let p = cur {
+            info += "planet \(p.spec.name) R \(p.R) height \(simd_length(pPos - p.center) - p.R)\n"
+            if let c = cities[ObjectIdentifier(p)] {
+                info += "city plan pos \(c.toPlan(pPos - p.center)) done \(c.done)/\(c.total) front \(c.front()) farCell \(c.farCell)\n"
+                info += "near \(cityNear.count) ready \(cityNearReady.count) building \(cityNearBuilding.count) far \(cityNodes.count) farBuilding \(farBuilding)\n"
+            }
+        }
+        info += "cut \(cutCenter as Any)\n"
+        DispatchQueue.main.async {
+            let dir = SaveDir.root.appendingPathComponent("shots")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let name = "shot-\(Int(Date().timeIntervalSince1970))"
+            let img = self.view.snapshot()
+            if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: dir.appendingPathComponent(name + ".png"))
+            }
+            try? info.write(to: dir.appendingPathComponent(name + ".txt"), atomically: true, encoding: .utf8)
+            self.runOnRender { self.hud.showCard("📸 PICTURE SAVED", "", time: 1.2) }
+        }
+    }
+
     func requestSave() { runOnRender { self.saveAll(); self.hud.showCard("💾 SAVED", "", time: 1.5) } }
 
     func resetPlanet() {
