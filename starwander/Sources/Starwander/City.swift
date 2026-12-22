@@ -92,7 +92,7 @@ final class CityPlan {
         postEvery = 2 * S
         postW = max(0.3, min(1.2, 0.3 * S))
         shellT = max(0.2, min(0.5, 0.1 * S))
-        farCell = max(0.4, min(2.0, S * 0.1))
+        farCell = max(0.4, min(1.0, S * 0.1))      // 1 m: storeys (3 m) stay regular far away
         build(planet)
         _done = min(done, total)
     }
@@ -374,18 +374,23 @@ final class CityPlan {
             if fh > floorH - max(0.2, minT) && h > 1 { return Hit(phase: 3, mat: METAL) }                    // ring beam at each storey
             return Hit(phase: 4, mat: (fh > 0.9 && fh < 2.3 && h > 2.6) ? GLASS : CONCRETE)                  // window band per storey
         }
-        if minT > 0.5 { return nil }                    // far view: no insides
-        let inner = t.half - sT
-        // floor slab (top of each storey's floor), with a hole for the stair core
         let coreH: Float = t.half >= 4 ? 2.4 : 0
         let inCore = coreH > 0 && abs(du) < coreH && abs(dv) < coreH
+        if minT > 0.5 {                                 // far view: only the floor slabs inside
+            // a cell shows a slab if a storey's floor level falls inside it, so every storey shows exactly once
+            let lo = h - minT * 0.5
+            let L = ceil(lo / floorH) * floorH
+            return (!inCore && L < lo + minT && L > 0) ? Hit(phase: 3, mat: CONCRETE) : nil
+        }
+        let inner = t.half - sT
+        // floor slab (top of each storey's floor), with a hole for the stair core
         if fh < 0.2 && !inCore {
             // carpet tops, a different colour for each room
             if fh > 0.1 {
                 let rx = Int(floor((du + inner) / room)), ry = Int(floor((dv + inner) / room))
                 return Hit(phase: 5, mat: (rx + ry + Int(lvl)) % 2 == 0 ? CARPET : CARPET2)
             }
-            return Hit(phase: 5, mat: CONCRETE)
+            return Hit(phase: 3, mat: CONCRETE)         // the concrete slab goes in with the frame
         }
         if fh > floorH - 0.2 && !inCore { return nil }  // space under the next floor slab (slab belongs to the storey above)
         // stair core: walls with a doorway on each storey, a central pillar and a spiral staircase
