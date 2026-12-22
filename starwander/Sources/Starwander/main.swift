@@ -4,12 +4,30 @@ import SceneKit
 final class GameView: SCNView {
     weak var game: Game?
     var locked = false
+    /// Share of the screen's Retina pixels the game draws (1 = full sharpness).
+    var renderScale: CGFloat = 1 { didSet { applyScale() } }
+
+    func applyScale() {
+        let backing = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        layer?.contentsScale = backing * renderScale
+        if let ml = layer as? CAMetalLayer {
+            let sz = CGSize(width: (bounds.width * backing * renderScale).rounded(), height: (bounds.height * backing * renderScale).rounded())
+            if sz.width > 0, ml.drawableSize != sz { ml.drawableSize = sz }
+        }
+    }
+    override func layout() { super.layout(); applyScale() }
+    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); applyScale() }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        applyScale()
+    }
 
     override var acceptsFirstResponder: Bool { true }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         window?.acceptsMouseMovedEvents = true
+        applyScale()
         window?.makeFirstResponder(self)
     }
 

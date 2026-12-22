@@ -258,6 +258,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
     var erodeBusy = false
     var lastMeshRebuild: Float = -100
     var appliedAA: SCNAntialiasingMode = .multisampling2X
+    var appliedFPS = 60
+    var appliedScale = 1.0
 
     // test / screenshot mode
     let env = ProcessInfo.processInfo.environment
@@ -272,7 +274,7 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         view.overlaySKScene = hud.scene
         view.pointOfView = camNode
         view.antialiasingMode = .multisampling2X
-        view.preferredFramesPerSecond = 120
+        view.preferredFramesPerSecond = 60
         view.rendersContinuously = true
         view.isPlaying = true
         view.backgroundColor = .black
@@ -314,8 +316,8 @@ final class Game: NSObject, SCNSceneRendererDelegate {
         sl.type = .directional
         sl.intensity = 1400
         sl.castsShadow = true
-        sl.shadowMapSize = CGSize(width: 4096, height: 4096)
-        sl.shadowCascadeCount = 3
+        sl.shadowMapSize = CGSize(width: 2048, height: 2048)
+        sl.shadowCascadeCount = 2
         sl.maximumShadowDistance = 170
         sl.shadowCascadeSplittingFactor = 0.25
         sl.shadowSampleCount = 8
@@ -632,7 +634,24 @@ final class Game: NSObject, SCNSceneRendererDelegate {
             appliedAA = aa
             DispatchQueue.main.async { self.view.antialiasingMode = aa }
         }
-        if sunLight.light?.castsShadow != settings.shadows { sunLight.light?.castsShadow = settings.shadows }
+        if let l = sunLight.light {
+            if l.castsShadow != settings.shadows { l.castsShadow = settings.shadows }
+            let q = max(0, min(2, settings.shadowQuality))
+            let size = CGFloat([1024, 2048, 4096][q]), casc = [1, 2, 3][q]
+            if l.shadowMapSize.width != size || l.shadowCascadeCount != casc {
+                l.shadowMapSize = CGSize(width: size, height: size)
+                l.shadowCascadeCount = casc
+            }
+        }
+        let fps = [30, 60, 120].contains(settings.maxFPS) ? settings.maxFPS : 60
+        let scale = max(0.5, min(1.0, settings.renderScale))
+        if fps != appliedFPS || scale != appliedScale {
+            appliedFPS = fps; appliedScale = scale
+            DispatchQueue.main.async {
+                self.view.preferredFramesPerSecond = fps
+                self.view.renderScale = CGFloat(scale)
+            }
+        }
     }
 
     func pickCurrentPlanet() {

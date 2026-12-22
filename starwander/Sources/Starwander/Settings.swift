@@ -51,6 +51,9 @@ struct WorldSettings: Codable, Equatable {
     // Graphics
     var antialiasing: Int = 2                 // 0 = off, 2 = 2×, 4 = 4×
     var shadows = true
+    var maxFPS: Int = 60                      // 30, 60 or 120 frames a second
+    var renderScale: Double = 1.0             // share of Retina pixels drawn (0.5…1)
+    var shadowQuality: Int = 1                // 0 low (1024, 1 cascade), 1 medium (2048, 2), 2 high (4096, 3)
 }
 
 final class SettingsStore {

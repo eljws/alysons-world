@@ -149,6 +149,15 @@ struct AdminView: View {
                     Text("Off (fastest)").tag(0); Text("2×").tag(2); Text("4× (sharpest, heavy at full resolution)").tag(4)
                 }
                 Toggle("Shadows", isOn: $m.s.shadows)
+                Picker("Shadow quality", selection: $m.s.shadowQuality) {
+                    Text("Low (fastest)").tag(0); Text("Medium").tag(1); Text("High (heavy)").tag(2)
+                }
+                Picker("Frame rate cap", selection: $m.s.maxFPS) {
+                    Text("30 fps (coolest)").tag(30); Text("60 fps").tag(60); Text("120 fps (heavy)").tag(120)
+                }
+                Picker("Resolution", selection: $m.s.renderScale) {
+                    Text("50% (fastest)").tag(0.5); Text("75%").tag(0.75); Text("100% Retina").tag(1.0)
+                }
             }
             Section("Storage") {
                 HStack {
