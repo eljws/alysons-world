@@ -93,7 +93,7 @@ final class VoxelWorld {
         planet.cutMats += [farMaterial, farLight]
         planet.mats.append(farMaterial)
         // building materials: real textures and physical properties per material
-        for m in [CONCRETE, METAL, GLASS, LIGHTB, WOOD, CARPET, CARPET2, PLANTB, PAINT, PAVER] {
+        for m in [CONCRETE, METAL, GLASS, LIGHTB, WOOD, CARPET, CARPET2, PLANTB, PAINT, PAVER, ASPHALT, BRICK, GRASSB, SOLAR, ROOFTILE, STONE, WATERB] + FACADES {
             for far in [false, true] {
                 let mt = SCNMaterial()
                 if m == LIGHTB {
@@ -108,7 +108,8 @@ final class VoxelWorld {
                     mt.diffuse.mipFilter = .linear
                     let t = 1 / (BuildingTex.tile[m] ?? 2)
                     mt.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(t), CGFloat(t), 1)
-                    let (rough, metal): (Float, Float) = m == GLASS ? (0.06, 0.65) : m == METAL ? (0.32, 0.85) : m == WOOD ? (0.55, 0) : m == PAINT ? (0.8, 0) : (0.85, 0)
+                    let (rough, metal): (Float, Float) = m == GLASS ? (0.06, 0.65) : m == METAL ? (0.32, 0.85) : m == WOOD ? (0.55, 0) : m == PAINT ? (0.8, 0)
+                        : m == SOLAR ? (0.18, 0.6) : m == WATERB ? (0.05, 0.4) : m == ROOFTILE ? (0.7, 0) : m == ASPHALT ? (0.95, 0) : (0.85, 0)
                     mt.roughness.contents = NSNumber(value: rough)
                     mt.metalness.contents = NSNumber(value: metal)
                     if m == GLASS {

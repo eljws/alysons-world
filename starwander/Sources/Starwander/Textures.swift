@@ -341,7 +341,8 @@ func ringGeometry(inner: Float, outer: Float, segments: Int = 160) -> SCNGeometr
 final class BuildingTex {
     static let shared = BuildingTex()
     let images: [UInt8: NSImage]
-    static let tile: [UInt8: Float] = [CONCRETE: 2, METAL: 2, GLASS: 2, WOOD: 1, CARPET: 1, CARPET2: 1, PAINT: 2, PLANTB: 1, LIGHTB: 1, PAVER: 2]
+    static let tile: [UInt8: Float] = [CONCRETE: 2, METAL: 2, GLASS: 2, WOOD: 1, CARPET: 1, CARPET2: 1, PAINT: 2, PLANTB: 1, LIGHTB: 1, PAVER: 2,
+                                         ASPHALT: 4, BRICK: 2, GRASSB: 2, SOLAR: 2, ROOFTILE: 2, STONE: 3, WATERB: 4, FACADE1: 2, FACADE2: 2, FACADE3: 2, FACADE4: 2]
 
     private init() {
         let S = 512
@@ -415,6 +416,70 @@ final class BuildingTex {
             let g = 0.8 + 0.18 * t + 0.06 * fbm2(u / 4, v / 4, 4, 20)
             return V4(g, g * 0.98, g * 0.95, 1)
         })
+        // asphalt: fine dark grain with a few patches
+        im[ASPHALT] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let g = 0.82 + 0.12 * nz.noise(u * 300, v * 300, 3) + 0.1 * fbm2(u, v, 4, 5)
+            return V4(g, g, g, 1)
+        })
+        // brick: 25 × 8 cm bricks in running bond, each a slightly different red, light mortar
+        im[BRICK] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S) * 8, v = Float(y) / Float(S) * 24
+            let row = floor(v)
+            let uu = u + (Int(row) % 2 == 0 ? 0 : 0.5)
+            let cx = floor(uu)
+            let fu = uu - cx, fv = v - row
+            if fu < 0.05 || fv < 0.14 { return V4(0.78, 0.75, 0.7, 1) }
+            let t = hashF(Int(cx), Int(row), 3, 91)
+            let g = 0.85 + 0.15 * t + 0.08 * nz.noise(u * 9, v * 3, 2)
+            return V4(0.66 * g, 0.3 * g, 0.22 * g, 1)
+        })
+        // grass: green with blades and darker patches
+        im[GRASSB] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let blades = 0.5 + 0.5 * nz.noise(u * 260, v * 90, 7)
+            let g = 0.7 + 0.25 * blades + 0.12 * fbm2(u, v, 4, 4)
+            return V4(0.26 * g, 0.52 * g, 0.2 * g, 1)
+        })
+        // solar panels: dark blue cells with silver lines
+        im[SOLAR] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S) * 12, v = Float(y) / Float(S) * 12
+            let fu = u - floor(u), fv = v - floor(v)
+            if fu < 0.05 || fv < 0.05 { return V4(0.62, 0.65, 0.7, 1) }
+            let g = 0.9 + 0.1 * nz.noise(u, v, 4)
+            return V4(0.08 * g, 0.14 * g, 0.32 * g, 1)
+        })
+        // roof tiles: terracotta rows with a shadow at each overlap
+        im[ROOFTILE] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S) * 10, v = Float(y) / Float(S) * 7
+            let row = floor(v), fv = v - row
+            let uu = u + (Int(row) % 2 == 0 ? 0 : 0.5)
+            let fu = uu - floor(uu)
+            let curve = 0.85 + 0.15 * sin(fu * .pi)
+            let shade = fv < 0.15 ? 0.6 : (0.8 + 0.2 * fv)
+            let t = 0.9 + 0.1 * hashF(Int(floor(uu)), Int(row), 5, 13)
+            let g = curve * shade * t
+            return V4(0.72 * g, 0.34 * g, 0.2 * g, 1)
+        })
+        // stone: sandstone blocks 60 × 30 cm
+        im[STONE] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S) * 5, v = Float(y) / Float(S) * 10
+            let row = floor(v)
+            let uu = u + (Int(row) % 2 == 0 ? 0 : 0.5)
+            let fu = uu - floor(uu), fv = v - row
+            if fu < 0.02 || fv < 0.04 { return V4(0.55, 0.5, 0.42, 1) }
+            let t = 0.9 + 0.1 * hashF(Int(floor(uu)), Int(row), 6, 17)
+            let g = t * (0.86 + 0.1 * fbm2(u / 5, v / 10, 5, 12))
+            return V4(0.86 * g, 0.78 * g, 0.62 * g, 1)
+        })
+        // water: blue with soft ripples
+        im[WATERB] = image(makeContext(S, S) { x, y in
+            let u = Float(x) / Float(S), v = Float(y) / Float(S)
+            let r = 0.5 + 0.5 * sin((u * 9 + fbm2(u, v, 3, 3) * 2) * 6.283)
+            let g = 0.8 + 0.2 * r
+            return V4(0.2 * g, 0.45 * g, 0.62 * g, 1)
+        })
+        for f in FACADES { im[f] = im[PAINT] }
         images = im
     }
 }

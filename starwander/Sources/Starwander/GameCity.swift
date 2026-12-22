@@ -72,7 +72,7 @@ extension Game {
             let bs = Float(settings.blockSize)
             DispatchQueue.global(qos: .userInitiated).async {
                 let r = cs.plan
-                let plan = CityPlan(center: V3(r.center[0], r.center[1], r.center[2]), radius: r.radius, seed: r.seed, created: r.created, done: r.done, planet: p, bs: bs)
+                let plan = CityPlan(center: V3(r.center[0], r.center[1], r.center[2]), radius: r.radius, seed: r.seed, created: r.created, done: r.done, planet: p, bs: bs, version: r.version ?? 1)
                 self.runOnRender {
                     self.attachCity(plan, to: p)
                     self.cityClock[ObjectIdentifier(p)] = cs.savedAt          // lazy time: count the time away
@@ -83,7 +83,7 @@ extension Game {
 
     func attachCity(_ plan: CityPlan, to p: PlanetObj) {
         if let f = env["SW_CITYDONE"], let fr = Double(f) { plan.done = Int(fr * Double(plan.total)) }
-        print("city plan: \(plan.total) jobs, phases: \(plan.phases.map { "\($0.name)=\($0.end - $0.start)" }.joined(separator: " ")) done=\(plan.done) far=\(plan.farKeys.count)")
+        print("city plan: \(plan.total) jobs, phases: \(plan.phases.map { "\($0.name)=\($0.end - $0.start)" }.joined(separator: " ")) done=\(plan.done) far=\(plan.farKeys.count) lots=\(plan.lots.count) whole=\(plan.lots.filter { $0.whole }.count)")
         let v = voxelWorld(for: p)
         v.city = plan
         cities[ObjectIdentifier(p)] = plan

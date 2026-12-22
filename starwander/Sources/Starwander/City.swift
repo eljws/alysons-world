@@ -54,9 +54,14 @@ final class CityPlan {
     let farLift: Float = 0.2
     private var segGrid: [SIMD2<Int32>: [Int32]] = [:]
     private var towerGrid: [SIMD2<Int32>: [Int32]] = [:]
+    /// Street-grid lots filled with reusable sections (see Sections.swift).
+    private(set) var lots: [Lot] = []
+    private var lotGrid: [SIMD2<Int32>: [Int32]] = [:]
+    /// Jobs of the city without its sections (cities saved before sections existed were finished at this count).
+    private(set) var baseTotal = 0
     private let gridM: Float
     var gridMeters: Float { gridM }
-    func hasGridEntry(_ k: SIMD2<Int32>) -> Bool { towerGrid[k] != nil || segGrid[k] != nil }
+    func hasGridEntry(_ k: SIMD2<Int32>) -> Bool { towerGrid[k] != nil || segGrid[k] != nil || lotGrid[k] != nil }
     let wallH: Float, wallT: Float, postEvery: Float, postW: Float, shellT: Float
     private(set) var depotUV = SIMD2<Float>(0, 0), depotDir = SIMD2<Float>(1, 0)
     private(set) var depotFloor: Float = 0
@@ -74,7 +79,7 @@ final class CityPlan {
     private(set) var total = 0
     var finished: Bool { done >= total }
 
-    init(center: V3, radius: Float, seed: UInt64, created: Double, done: Int, planet: PlanetObj, bs: Float) {
+    init(center: V3, radius: Float, seed: UInt64, created: Double, done: Int, planet: PlanetObj, bs: Float, version: Int = CityPlan.version) {
         self.center = center
         self.radius = radius
         self.seed = seed
@@ -97,6 +102,8 @@ final class CityPlan {
         farCell = max(0.4, min(1.0, S * 0.1))      // 1 m: storeys (3 m) stay regular far away
         build(planet)
         _done = min(done, total)
+        // a city finished before sections existed stays finished
+        if version < 2 && done >= Int(Double(baseTotal) * 0.995) { _done = total }
     }
 
     // MARK: Plan coordinates on the sphere (u, v = distances along the ground from the centre; h = height above the city level)
@@ -222,6 +229,15 @@ final class CityPlan {
             } }
         }
 
+        // street-grid lots with reusable sections
+        lots = makeLots(roadA: roadA, roadB: roadB)
+        for (i, l) in lots.enumerated() {
+            let e = max(l.hx, l.hy) * 1.42 + 2.5
+            for gy in Int32(floor((l.c.y - e) / gridM))...Int32(floor((l.c.y + e) / gridM)) { for gx in Int32(floor((l.c.x - e) / gridM))...Int32(floor((l.c.x + e) / gridM)) {
+                lotGrid[SIMD2(gx, gy), default: []].append(Int32(i))
+            } }
+        }
+
         // count the blocks of every (phase, height layer) by sampling, and keep a few work spots per layer for the drones
         let nb = Int(maxH / binH) + 3
         for k in 2..<7 { binCount[k] = Array(repeating: 0, count: nb); binSamples[k] = Array(repeating: [], count: nb) }
@@ -294,6 +310,28 @@ final class CityPlan {
                 addSample(q.x, q.y, h, Double(ss * ss * max(ss, 0.3)), phases: 2...2)
             }
         } }
+        let before = (2..<7).reduce(0.0) { $0 + binCount[$1].reduce(0, +) }
+        baseTotal = virtualJobs + Int(before)
+        // sections: jittered samples through each lot (the jitter keeps thin parts counted fairly)
+        let ci: Float = 2
+        for l in lots {
+            let ext = max(l.hx, l.hy) + 2
+            let t = SIMD2(-l.n.y, l.n.x)
+            var i = 0
+            for b in stride(from: -ext, to: ext, by: ci) { for a in stride(from: -ext, to: ext, by: ci) {
+                for hh in stride(from: Float(0), to: l.top, by: ci) {
+                    i += 1
+                    let ja = hashF(i, l.seed, 1, seed) * ci, jb = hashF(i, l.seed, 2, seed) * ci, jh = hashF(i, l.seed, 3, seed) * ci
+                    let q = l.c + t * (a + ja) - l.n * (b + jb)
+                    addSample(q.x, q.y, hh + jh, Double(ci * ci * ci), phases: 3...6)
+                }
+            } }
+            // a fine layer at the ground for lawns, water and paths
+            for b in stride(from: -ext, to: ext, by: 1) { for a in stride(from: -ext, to: ext, by: 1) {
+                let q = l.c + t * a - l.n * b
+                addSample(q.x, q.y, 0.12, 0.25, phases: 2...2)
+            } }
+        }
         farKeys = farSet.map { ($0.key, $0.value.0, $0.value.1) }
 
         let names = [("Mining", "⛏️"), ("Infrastructure", "🛤️"), ("Logistics", "📦"), ("Frame", "🏗️"), ("Shell", "🧱"), ("Interior", "🪜"), ("Furnishing", "💡")]
@@ -327,6 +365,9 @@ final class CityPlan {
                 if m <= t.half && h < t.height + 0.3 * S { return nil }      // empty space inside a tower
             }
         }
+        if let list = lotGrid[gk] {
+            for li in list { if let hit = lotHit(lots[Int(li)], u, v, h, minT) { return hit } }
+        }
         if h < wallH + 0.35 * S, let list = segGrid[gk] {
             let q = SIMD2(u, v)
             for si in list {
@@ -348,7 +389,7 @@ final class CityPlan {
         }
         // plaza paving over the whole city (flat stone tiles on the city grid)
         // far away the paving is one cell just below the ground line; the far mesh is lifted 0.2 m so its top meets the near paving
-        if (minT > 0.5 ? (h < 0 && h >= -minT) : (h >= 0 && h < 0.2)) && shape.inside(SIMD2(u, v)) { return Hit(phase: 2, mat: PAVER) }
+        if (minT > 0.5 ? (h < 0 && h >= -minT) : (h >= 0 && h < 0.2)) && shape.inside(SIMD2(u, v)) { return Hit(phase: 2, mat: groundMat(u, v, far: minT > 0.5)) }
         // depot hall
         let dq = SIMD2(u, v) - depotUV
         let a = simd_dot(dq, depotDir), b = simd_dot(dq, SIMD2(-depotDir.y, depotDir.x))
@@ -510,8 +551,9 @@ final class CityPlan {
         let reach = Int32(ceil(cm / gridM)) + 1
         for dy in -reach...reach { for dx in -reach...reach {
             let k = SIMD2(gk.x + dx, gk.y + dy)
-            if towerGrid[k] != nil || segGrid[k] != nil { return true }
+            if towerGrid[k] != nil || segGrid[k] != nil || lotGrid[k] != nil { return true }
         } }
+        if abs(h) < cm && shape.inside(SIMD2(u, v)) { return true }              // the plaza and streets
         return simd_length(SIMD2(u, v) - depotUV) < 6 * S + cm
     }
 
@@ -566,8 +608,10 @@ final class CityPlan {
 
     // MARK: Saving (parameters + progress only)
 
-    struct Record: Codable { var center: [Float]; var radius: Float; var seed: UInt64; var created: Double; var done: Int }
-    var record: Record { Record(center: [center.x, center.y, center.z], radius: radius, seed: seed, created: created, done: done) }
+    /// 2 = with street-grid sections.
+    static let version = 2
+    struct Record: Codable { var center: [Float]; var radius: Float; var seed: UInt64; var created: Double; var done: Int; var version: Int? }
+    var record: Record { Record(center: [center.x, center.y, center.z], radius: radius, seed: seed, created: created, done: done, version: CityPlan.version) }
 }
 
 /// The city's effect on the ground, as maths: the quarry bowl and the levelled pad, following the robots' work front.
@@ -666,6 +710,12 @@ func buildingColor(_ m: UInt8) -> V3 {
     case PLANTB: return V3(0.16, 0.5, 0.18)
     case PAINT: return V3(0.86, 0.83, 0.76)
     case PAVER: return V3(0.7, 0.66, 0.6)
+    case ASPHALT: return V3(0.2, 0.2, 0.22)
+    case BRICK, GRASSB, SOLAR, ROOFTILE, STONE, WATERB: return V3(0.92, 0.92, 0.92)   // colour is in the texture
+    case FACADE1: return V3(0.9, 0.82, 0.62)
+    case FACADE2: return V3(0.58, 0.7, 0.55)
+    case FACADE3: return V3(0.82, 0.47, 0.33)
+    case FACADE4: return V3(0.45, 0.56, 0.7)
     default: return V3(0.5, 0.5, 0.5)
     }
 }
@@ -764,6 +814,7 @@ extension CityPlan {
         let gk = SIMD2<Int32>(Int32(floor(u / gridMeters)), Int32(floor(v / gridMeters)))
         let reach = Int32(ceil(size / gridMeters)) + 1
         for dy in -reach...reach { for dx in -reach...reach where hasGridEntry(SIMD2(gk.x + dx, gk.y + dy)) { return true } }
+        if abs(h) < size && shape.inside(SIMD2(u, v)) { return true }            // the plaza and streets
         return simd_length(SIMD2(u, v) - depotUV) < 6 * S + size
     }
 }

@@ -234,6 +234,29 @@ The robot civilisation spreads without anything being simulated:
 - **Invitation:** the player can build a beacon to call the robots. That adds a new origin, so the save stores a short list of origins (a few bytes each).
 - **No robots:** planets without robots only get the slow natural changes: erosion, loose blocks settling.
 
+## 6c. Reusable building sections
+
+Cities are filled with reusable **sections**: small building pieces that are equations, like the towers.
+
+- A street grid (64 m blocks, 10 m streets with sidewalks, lane lines and zebra crossings) covers the snowflake.
+- Each block holds 4 lots, or one standalone section that fills the block.
+- A normal lot stacks a **base** (ground floor), a **middle** (repeated 3 m storeys) and a **roof**.
+
+| Layer | Sections |
+|---|---|
+| Base | shopfront, glass lobby, colonnade, car park, loading dock |
+| Middle | flats with balconies, office curtain wall, brick lofts, stone apartments, laboratory, vertical farm, hotel |
+| Roof | roof garden, solar array, water tank, antenna mast, helipad, glass dome, pitched roof, plant room |
+| Standalone | park, fountain square, factory, warehouse, power plant, greenhouse, sports ground, robot yard |
+
+- Districts set the mix: offices and hotels in the centre (8–20 storeys), housing in the ring (4–10), and industry in the arms near the depot (2–6).
+- Colours, storey counts and roof choices come from the city seed.
+- So a lot is a handful of numbers, and the city is still saved as blueprint + 1 counter.
+- Every section has frame, shell, interior and furnishing parts, so the robots build them in the usual phases.
+- Sections have a coarse far version, which keeps slabs, roofs and trees visible from the air.
+
+There are 28 section types so far, and about 60 variants with colours and options. The plan is to grow to about 200 and add a section gallery in the admin panel.
+
 ## 8. Saving (persistent and endless)
 
 ```
