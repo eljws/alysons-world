@@ -98,6 +98,12 @@ extension Game {
         meshRebuild.insert(ObjectIdentifier(p))
         lastMeshRebuild = -100
         if env["SW_CITYVIEW"] != nil { cityTestCamera(plan, p) }
+        if env["SW_FARDEBUG"] != nil {
+            let low = plan.farKeys.filter { $0.0.k == -1 }
+            print("far keys", plan.farKeys.count, "below ground", low.count)
+            if let k = low.first?.0 { let m = plan.planMesh(k, cell: plan.farCell, far: true, solidGround: { _ in false }); print("far mesh", k, "verts", m.count, "mats", m.byMat.keys.sorted()) }
+            print("query far at plaza", plan.query(54, 216, -0.5, minT: 1) as Any, "near", plan.query(54, 216, 0.1, minT: 0) as Any)
+        }
         if let w = env["SW_INSIDE"], let ti = Int(w), ti < plan.towers.count {
             // stand on the second storey of a tower, looking across a room
             let t = plan.towers[ti]
@@ -127,8 +133,13 @@ extension Game {
         let dist = Float(env["SW_CITYVIEW"] ?? "1") ?? 1
         let target = p.center + plan.fromPlan(0, 0, plan.maxH * 0.3)
         let sgn: Float = env["SW_SUNSIDE"] != nil ? -1 : 1
-        let eye = p.center + plan.fromPlan(-plan.radius * 1.3 * dist * sgn, -plan.radius * 0.6 * dist * sgn, plan.maxH * 0.9 * dist)
-        freeCam = (eye, target, simd_normalize(eye - p.center))
+        var eye = p.center + plan.fromPlan(-plan.radius * 1.3 * dist * sgn, -plan.radius * 0.6 * dist * sgn, plan.maxH * 0.9 * dist)
+        var tgt = target
+        // SW_CITYEYE="u,v,h,tu,tv,th": camera at a spot in city plan coordinates, looking at another
+        if let e = env["SW_CITYEYE"]?.split(separator: ",").compactMap({ Float($0) }), e.count == 6 {
+            eye = p.center + plan.fromPlan(e[0], e[1], e[2]); tgt = p.center + plan.fromPlan(e[3], e[4], e[5])
+        }
+        freeCam = (eye, tgt, simd_normalize(eye - p.center))
         sPos = eye
     }
 

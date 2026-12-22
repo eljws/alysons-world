@@ -50,6 +50,8 @@ final class CityPlan {
     private var phaseCount: [Double] = Array(repeating: 0, count: 7)
     private(set) var farKeys: [(PK, Float, Float)] = []
     let farCell: Float
+    /// The far mesh sits this much higher, so far paving (one cell below ground) meets the 20 cm near paving.
+    let farLift: Float = 0.2
     private var segGrid: [SIMD2<Int32>: [Int32]] = [:]
     private var towerGrid: [SIMD2<Int32>: [Int32]] = [:]
     private let gridM: Float
@@ -239,6 +241,11 @@ final class CityPlan {
                 let fk = PK(i: Int32(floor(u / farChunk)), j: Int32(floor(v / farChunk)), k: Int32(floor(h / farChunk)))
                 let r = farSet[fk] ?? (h, h)
                 farSet[fk] = (min(r.0, h), max(r.1, h))
+                if hit.mat == PAVER {                       // far paving sits in the cell below the ground line
+                    let fb = PK(i: fk.i, j: fk.j, k: -1)
+                    let rb = farSet[fb] ?? (-farCell, 0)
+                    farSet[fb] = (min(rb.0, -farCell), max(rb.1, 0))
+                }
             }
         }
         let ss = max(bs, min(0.5, R / 800))
@@ -308,7 +315,7 @@ final class CityPlan {
     /// What the finished city has at plan coordinates (u, v, h), and the phase that builds it.
     /// `minT` thickens thin parts so the coarse far-away version doesn't lose them.
     func query(_ u: Float, _ v: Float, _ h: Float, minT: Float) -> Hit? {
-        if h < -0.4 || h > maxH + 1 { return nil }
+        if h < (minT > 0.5 ? -minT : -0.4) || h > maxH + 1 { return nil }
         let gk = SIMD2<Int32>(Int32(floor(u / gridM)), Int32(floor(v / gridM)))
         if let list = towerGrid[gk] {
             for ti in list {
@@ -340,7 +347,8 @@ final class CityPlan {
             }
         }
         // plaza paving over the whole city (flat stone tiles on the city grid)
-        if h >= 0 && h < 0.2 && shape.inside(SIMD2(u, v)) { return Hit(phase: 2, mat: PAVER) }
+        // far away the paving is one cell just below the ground line; the far mesh is lifted 0.2 m so its top meets the near paving
+        if (minT > 0.5 ? (h < 0 && h >= -minT) : (h >= 0 && h < 0.2)) && shape.inside(SIMD2(u, v)) { return Hit(phase: 2, mat: PAVER) }
         // depot hall
         let dq = SIMD2(u, v) - depotUV
         let a = simd_dot(dq, depotDir), b = simd_dot(dq, SIMD2(-depotDir.y, depotDir.x))
@@ -481,7 +489,7 @@ final class CityPlan {
     /// Coarse version for the far-away view (cells of `cell` metres).
     func farMat(_ p: V3, cell: Float, front f: (Int, Int, Float)) -> UInt8? {
         let (u, v, h) = toPlan(p)
-        if h < -0.5 || h > maxH + 1 { return nil }
+        if h < -cell || h > maxH + 1 { return nil }
         guard let hit = query(u, v, h, minT: cell), hit.phase <= 4 || hit.mat == LIGHTB else { return nil }
         return built(hit.phase, h, u, v, f) ? hit.mat : nil
     }
@@ -716,7 +724,7 @@ extension CityPlan {
                 var aos: [Float] = []
                 for cv in cs {
                     let pu = (i0 + Float(x) + cv.x) * cell, pv = (j0 + Float(y) + cv.y) * cell, ph = (k0 + Float(z) + cv.z) * cell
-                    let w = fromPlan(pu, pv, ph) - o
+                    let w = fromPlan(pu, pv, ph + (far ? farLift : 0)) - o
                     out.pos += [w.x, w.y, w.z]
                     out.nor += [nw.x, nw.y, nw.z]
                     // corner shading: look at the 3 blocks around this corner, just outside the face
