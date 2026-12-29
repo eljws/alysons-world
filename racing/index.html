@@ -143,6 +143,18 @@
   .note { font-size: 13px; opacity: 0.9; margin: 0; }
   @media (max-width: 480px) { .cars { grid-template-columns: 1fr; } #map { width: 110px; height: 110px; } #pos { font-size: 30px; } }
 
+  #cam-box { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: 52vh; margin: 0 auto; overflow: hidden; background: #000; border: 3px solid var(--edge); border-radius: 4px; }
+  #cam-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+  #cam-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--pixel); font-size: 120px; color: var(--gold); text-shadow: 5px 5px 0 var(--edge); pointer-events: none; }
+  #cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.5s; }
+  #driver-img, #hud-face { width: 56px; height: 56px; object-fit: cover; border: 3px solid var(--edge); border-radius: 4px; background: #333; image-rendering: auto; }
+  #hud-face { width: 44px; height: 44px; float: right; margin-left: 8px; }
+  #intro { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 10;
+    display: flex; align-items: center; gap: 14px; padding: 12px 18px; background: var(--panel-hi); border: 3px solid var(--edge); border-radius: 4px; }
+  #intro img { width: 96px; height: 96px; object-fit: cover; border: 3px solid var(--gold); border-radius: 4px; }
+  #intro .who { font-family: var(--pixel); font-size: 26px; color: var(--gold); text-shadow: 3px 3px 0 var(--edge); }
+  #intro .car { font-family: var(--pixel); font-size: 14px; }
+  #intro .skip { font-size: 12px; opacity: 0.75; margin-top: 4px; }
   #errbox {
     position: fixed; z-index: 40; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
     width: min(560px, calc(100vw - 32px)); padding: 12px 14px; white-space: pre-wrap; word-break: break-word;
@@ -158,6 +170,7 @@
 
 <div id="hud" hidden>
   <div id="race-info">
+    <img id="hud-face" alt="" hidden>
     <div id="pos">1<small>/6</small></div>
     <div class="info-row">LAP <b id="lap">1/3</b></div>
     <div class="info-row">TIME <b id="time">0:00.0</b></div>
@@ -195,6 +208,12 @@
     <h1>Turbo Blocks<small>BLOCKY STREET RACING</small></h1>
     <span class="lbl">Pick your car</span>
     <div class="cars" id="cars"></div>
+    <span class="lbl">Driver</span>
+    <div class="row" id="driver-row" style="align-items:center">
+      <img id="driver-img" alt="Driver photo" hidden>
+      <button type="button" class="opt" id="driver-btn">📸 Take my photo</button>
+      <button type="button" class="opt" id="driver-del" hidden>✕ No photo</button>
+    </div>
     <span class="lbl">Paint</span>
     <div class="row" id="paints"></div>
     <span class="lbl">Race</span>
@@ -203,6 +222,21 @@
     <div class="row" id="opts-diff"></div>
     <button type="submit" class="play" id="play">RACE!</button>
   </form>
+</div>
+
+<div class="screen" id="cam" hidden>
+  <div class="card">
+    <h2>Driver photo</h2>
+    <p class="note" id="cam-note">Look at the camera and smile! The picture stays on this device.</p>
+    <div id="cam-box"><video id="cam-video" playsinline muted autoplay></video><div id="cam-count"></div><div id="cam-flash"></div></div>
+    <button class="play" id="cam-snap">📸 SNAP</button>
+    <button class="play alt" id="cam-skip">RACE WITHOUT PHOTO</button>
+  </div>
+</div>
+
+<div id="intro" hidden>
+  <img id="intro-face" alt="" hidden>
+  <div><div class="who" id="intro-who">YOUR DRIVER</div><div class="car" id="intro-car"></div><div class="skip">tap or press a key to skip</div></div>
 </div>
 
 <div class="screen" id="pause" hidden>
@@ -902,7 +936,32 @@ const CARS = [
 const PAINTS = ['#e8212b', '#1f6fff', '#ffd400', '#22c55e', '#ff7a00', '#f2f2f2', '#a855f7', '#ff4fb8', '#1a1a1a'];
 const AI_NAMES = ['Blaze', 'Rocket Rita', 'Speedy Sam', 'Turbo Tom', 'Zippy Zoe', 'Captain Vroom', 'Dash', 'Mighty Max'];
 
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x141a24, metalness: 0.3, roughness: 0.15 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2a3c, metalness: 0.3, roughness: 0.1, transparent: true, opacity: 0.38, depthWrite: false });
+// Driver faces: your camera photo, or a pixel face for the rivals
+let driverPhoto = null, photoTex = null;
+try { driverPhoto = localStorage.getItem('turbo-blocks-driver'); } catch (e) { driverPhoto = null; }
+function makePhotoTex() {
+  photoTex = null;
+  if (!driverPhoto) return;
+  const img = new Image(), t = new THREE.Texture(img);
+  t.minFilter = THREE.LinearFilter;
+  img.onload = () => { t.needsUpdate = true; };
+  img.src = driverPhoto;
+  photoTex = t;
+}
+makePhotoTex();
+const SKINS = ['#f5d0b0', '#e0ac85', '#c68a5e', '#8d5a3b', '#5e3a24'], HAIRS = ['#2a1a10', '#6b3f1d', '#e8c15a', '#b5442a', '#111111', '#7a5bff'];
+function pixelFace(seed) {
+  const skin = SKINS[Math.floor(hash2(seed, 1, 1) * SKINS.length)], hair = HAIRS[Math.floor(hash2(seed, 2, 2) * HAIRS.length)];
+  const t = canvasTex(16, 16, (ctx) => {
+    ctx.fillStyle = skin; ctx.fillRect(0, 0, 16, 16);
+    ctx.fillStyle = hair; ctx.fillRect(0, 0, 16, 4); ctx.fillRect(0, 4, 2, 3); ctx.fillRect(14, 4, 2, 3);
+    ctx.fillStyle = '#fff'; ctx.fillRect(3, 7, 4, 2); ctx.fillRect(9, 7, 4, 2);
+    ctx.fillStyle = '#1b2a4a'; ctx.fillRect(5, 7, 2, 2); ctx.fillRect(11, 7, 2, 2);
+    ctx.fillStyle = '#8a3b3b'; ctx.fillRect(5, 12, 6, 1); ctx.fillRect(4, 11, 1, 1); ctx.fillRect(11, 11, 1, 1);
+  });
+  return { tex: t, skin, hair };
+}
 const tyreMat = new THREE.MeshLambertMaterial({ color: 0x1b1b1b });
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.7, roughness: 0.3 });
 const blackMat = new THREE.MeshLambertMaterial({ color: 0x15171c });
@@ -911,7 +970,7 @@ const wheelGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.32, 14); wheelGeo.rota
 const rimGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.34, 8); rimGeo.rotateZ(Math.PI / 2);
 const flameGeo = new THREE.ConeGeometry(0.16, 1.2, 8); flameGeo.rotateX(-Math.PI / 2); flameGeo.translate(0, 0, -0.6);
 
-function makeCar(kind, color) {
+function makeCar(kind, color, face) {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.32 });
@@ -919,11 +978,11 @@ function makeCar(kind, color) {
   const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d0, emissiveIntensity: 0.6 });
   const tail = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1020, emissiveIntensity: 0.5 });
   const B = (w, h, l, m, x, y, z, rx) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); b.position.set(x, y, z); if (rx) b.rotation.x = rx; b.castShadow = true; body.add(b); return b; };
-  let len = 4.4, wb = 1.35, track = 0.86;
+  let len = 4.4, wb = 1.35, track = 0.86, cab = [1.28, -0.3, 0.36];
   if (kind === 'comet') {
     B(1.95, 0.5, 4.3, paint, 0, 0.58, 0);
     B(1.9, 0.26, 1.3, paint, 0, 0.88, 1.35, 0.12);
-    B(1.55, 0.46, 1.9, glassMat, 0, 1.05, -0.3);
+    B(1.55, 0.46, 1.9, glassMat, 0, 1.05, -0.3); cab = [1.28, -0.3, 0.36];
     B(1.5, 0.08, 1.35, paint, 0, 1.3, -0.35);
     B(1.97, 0.12, 2.6, accent, 0, 0.42, 0);
     for (const s of [-0.7, 0.7]) B(0.1, 0.32, 0.1, blackMat, s, 1.0, -1.95);
@@ -932,7 +991,7 @@ function makeCar(kind, color) {
     len = 4.6;
     B(2.05, 0.42, 4.55, paint, 0, 0.52, 0);
     B(2.0, 0.22, 1.5, paint, 0, 0.78, 1.45, 0.1);
-    B(1.4, 0.36, 1.6, glassMat, 0, 0.9, -0.05);
+    B(1.4, 0.36, 1.6, glassMat, 0, 0.9, -0.05); cab = [1.08, -0.05, 0.3];
     B(1.36, 0.06, 1.1, paint, 0, 1.1, -0.1);
     for (const s of [-1, 1]) B(0.1, 0.24, 1.1, blackMat, s * 1.03, 0.6, -0.4);
     for (const s of [-0.75, 0.75]) B(0.12, 0.6, 0.12, blackMat, s, 1.05, -2.05);
@@ -941,7 +1000,7 @@ function makeCar(kind, color) {
   } else if (kind === 'gecko') {
     len = 4.0; wb = 1.25;
     B(1.88, 0.62, 4.0, paint, 0, 0.66, 0);
-    B(1.7, 0.62, 2.2, glassMat, 0, 1.27, -0.35);
+    B(1.7, 0.62, 2.2, glassMat, 0, 1.27, -0.35); cab = [1.58, -0.25, 0.42];
     B(1.66, 0.1, 2.0, paint, 0, 1.62, -0.4);
     B(0.6, 0.18, 0.9, blackMat, 0, 1.72, -0.2);
     B(1.9, 0.14, 0.4, accent, 0, 1.62, -1.6);
@@ -950,7 +1009,7 @@ function makeCar(kind, color) {
   } else {
     len = 4.7; wb = 1.45;
     B(1.98, 0.6, 4.7, paint, 0, 0.66, 0);
-    B(1.58, 0.46, 1.7, glassMat, 0, 1.18, -0.65);
+    B(1.58, 0.46, 1.7, glassMat, 0, 1.18, -0.65); cab = [1.41, -0.6, 0.36];
     B(1.55, 0.08, 1.3, paint, 0, 1.43, -0.7);
     B(0.7, 0.2, 1.1, blackMat, 0, 1.05, 1.1);
     for (const s of [-0.22, 0.22]) B(0.26, 0.02, 4.72, accent, s, 0.97, 0);
@@ -976,7 +1035,17 @@ function makeCar(kind, color) {
   }
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, len + 0.6), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; glow.visible = false; root.add(glow);
-  return { root, body, wheels, flames, head, tail, glow, len };
+  // The driver sits on the left, facing forward, with the face on the front of the head
+  const hs = cab[2], hy = cab[0] - hs / 2 - 0.05;
+  const skinM = new THREE.MeshLambertMaterial({ color: face.skin }), hairM = new THREE.MeshLambertMaterial({ color: face.hair });
+  const faceM = new THREE.MeshBasicMaterial({ map: face.tex });
+  const dHead = new THREE.Mesh(new THREE.BoxGeometry(hs, hs, hs), [skinM, skinM, hairM, skinM, faceM, hairM]);
+  dHead.position.set(0.36, hy, cab[1] + 0.05); body.add(dHead);
+  const dBody = new THREE.Mesh(new THREE.BoxGeometry(hs * 1.5, 0.4, hs * 0.8), new THREE.MeshLambertMaterial({ color: face.shirt || 0x2c6fd6 }));
+  dBody.position.set(0.36, hy - hs / 2 - 0.2, cab[1] - 0.02); body.add(dBody);
+  const wheelS = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.03, 6, 12), blackMat);
+  wheelS.position.set(0.36, hy - hs / 2 - 0.05, cab[1] + hs * 0.5 + 0.18); wheelS.rotation.x = -0.4; body.add(wheelS);
+  return { root, body, wheels, flames, head, tail, glow, len, dHead };
 }
 
 // ---------- Particles (tyre smoke and dust) ----------
@@ -1063,7 +1132,10 @@ const G = 26;
 class Car {
   constructor(spec, color, name, isPlayer) {
     this.spec = spec; this.name = name; this.isPlayer = isPlayer; this.color = color;
-    this.m = makeCar(spec.id, color); scene.add(this.m.root);
+    let face = pixelFace(name.length * 31 + name.charCodeAt(0));
+    if (isPlayer && photoTex) face = { tex: photoTex, skin: '#e0b897', hair: '#2a1a10' };
+    face.shirt = new THREE.Color(color).offsetHSL(0.5, 0, 0).getHex();
+    this.m = makeCar(spec.id, color, face); scene.add(this.m.root);
     this.nitro = 0; this.prog = 0;
     this.reset(0, 0);
   }
@@ -1074,6 +1146,7 @@ class Car {
     this.pitch = 0; this.roll = 0; this.onGround = true; this.air = 0; this.spin = 0; this.slip = 0; this.boost = false;
     this.surf = 0; this.lastGround = this.y; this.inp = { thr: 0, brk: 0, steer: 0, drift: false, nitro: false };
     this.bump = 0;
+    if (this.m) { const r = this.m.root; r.position.set(this.x, this.y, this.z); r.rotation.order = 'YXZ'; r.rotation.set(0, this.h, 0); r.updateMatrixWorld(true); }
   }
   get vf() { return this.vx * Math.sin(this.h) + this.vz * Math.cos(this.h); }
   update(dt, frozen) {
@@ -1253,7 +1326,11 @@ function setupRace() {
     if (me) { player = c; c.m.root.add(headLight); c.m.root.add(headTarget); }
     cars.push(c);
   }
-  raceTime = 0; countdown = 3.999; state = 'count'; lastCount = 4;
+  raceTime = 0; countdown = 3.999; state = 'intro'; introT = 0; lastCount = 4;
+  $('intro-face').hidden = !driverPhoto; if (driverPhoto) $('intro-face').src = driverPhoto;
+  $('hud-face').hidden = !driverPhoto; if (driverPhoto) $('hud-face').src = driverPhoto;
+  $('intro-car').textContent = CARS[carKind].name + ' · starting ' + ord(4) + ' of 6';
+  $('intro').hidden = false;
   applyTime();
   document.getElementById('best').textContent = bests[carKey()] ? fmt(bests[carKey()]) : '-';
 }
@@ -1324,6 +1401,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) { if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); return; }
   keys[e.code] = true;
   if (state === 'menu') return;
+  if (state === 'intro') { beginCount(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
   if (e.code === 'KeyM') setMuted(!muted);
@@ -1418,7 +1496,14 @@ function updateHud(dt) {
 }
 
 // ---------- Race logic ----------
-let lastCount = 4;
+let lastCount = 4, introT = 0;
+const INTRO = 5.5;
+function beginCount() {
+  if (state !== 'intro') return;
+  state = 'count'; countdown = 3.999; lastCount = 4; $('intro').hidden = true;
+  updateCamera(0, true);
+}
+canvas.addEventListener('pointerdown', () => beginCount());
 function trackProgress(c, prevIdx) {
   let d = c.idx - prevIdx;
   if (d > NS / 2) d -= NS; if (d < -NS / 2) d += NS;
@@ -1461,11 +1546,12 @@ function finishRace() {
 }
 function togglePause() {
   if (state === 'menu' || state === 'done') return;
+  if (state === 'intro') { $('intro').hidden = true; state = 'count'; countdown = 3.999; lastCount = 4; updateCamera(0, true); }
   paused = !paused;
   $('pause').hidden = !paused;
   if (AC) paused ? AC.suspend() : AC.resume();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && (state === 'race' || state === 'count')) togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !paused && (state === 'race' || state === 'count' || state === 'intro')) togglePause(); });
 
 // ---------- Camera ----------
 const camPos = new V3(), camLook = new V3();
@@ -1477,6 +1563,20 @@ function updateCamera(dt, snap) {
     camera.position.set(c.x + Math.sin(a) * 8, c.y + 2.8, c.z + Math.cos(a) * 8);
     camera.lookAt(c.x, c.y + 0.8, c.z);
     camera.fov = 50; camera.updateProjectionMatrix();
+    return;
+  }
+  if (state === 'intro') {
+    // Start close on the driver's face, then sweep round to behind the car
+    const t = smooth(Math.max(0, introT - 1.4) / (INTRO - 1.4));
+    const fx = Math.sin(c.h), fz = Math.cos(c.h), lx = Math.cos(c.h), lz = -Math.sin(c.h);
+    const hp = c.m.dHead.getWorldPosition(new V3());
+    const a = lerp(0.12, Math.PI, t), rad = lerp(2.2, 7, t);
+    const ox = fx * Math.cos(a) + lx * Math.sin(a), oz = fz * Math.cos(a) + lz * Math.sin(a);
+    camPos.set(hp.x + ox * rad, lerp(hp.y + 0.22, c.y + 2.6, t), hp.z + oz * rad);
+    camLook.set(lerp(hp.x, c.x + fx * 4, t), lerp(hp.y, c.y + 1.1, t), lerp(hp.z, c.z + fz * 4, t));
+    camera.position.copy(camPos); camera.lookAt(camLook);
+    camFov = lerp(34, 66, t); camera.fov = camFov; camera.updateProjectionMatrix();
+    camH = c.h;
     return;
   }
   const sp = Math.hypot(c.vx, c.vz);
@@ -1518,6 +1618,11 @@ function frame(now) {
   if (state === 'menu') {
     player.draw(dt);
   } else {
+    if (state === 'intro') {
+      introT += dt;
+      for (const c of cars) c.draw(dt);
+      if (introT >= INTRO) beginCount();
+    }
     if (state === 'count') {
       countdown -= dt;
       const n = Math.ceil(countdown);
@@ -1597,6 +1702,9 @@ function buildMenu() {
   };
   opt('opts-time', ['☀️ Day', '🌙 Night'], night ? 1 : 0, (k) => { night = k === 1; applyTime(); });
   opt('opts-laps', ['1 lap', '3 laps', '5 laps'], laps === 1 ? 0 : laps === 5 ? 2 : 1, (k) => { laps = [1, 3, 5][k]; });
+  $('driver-img').hidden = !driverPhoto; if (driverPhoto) $('driver-img').src = driverPhoto;
+  $('driver-btn').textContent = driverPhoto ? '📸 New photo' : '📸 Take my photo';
+  $('driver-del').hidden = !driverPhoto;
   opt('opts-diff', ['Easy (helps steer)', 'Normal', 'Hard'], diff, (k) => { diff = k; });
 }
 function previewCar() {
@@ -1612,12 +1720,71 @@ function openMenu() {
   if (eng) engineSound(0, 0, 0, false);
   buildMenu(); previewCar();
 }
-$('menu-form').addEventListener('submit', (e) => {
-  e.preventDefault();
+function startRace() {
   ensureAudio(); setMuted(muted); saveSettings();
   $('menu').hidden = true; $('hud').hidden = false;
   setupRace(); updateCamera(0, true);
+}
+let askedPhoto = false;
+$('menu-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!driverPhoto && !askedPhoto) { askedPhoto = true; openCamera(true); return; }
+  startRace();
 });
+// ---------- Driver photo from the camera (kept only in this browser) ----------
+let camStream = null, camRace = false, snapping = false;
+function stopCamera() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; $('cam-video').srcObject = null; }
+function openCamera(thenRace) {
+  camRace = thenRace; snapping = false;
+  $('menu').hidden = true; $('cam').hidden = false;
+  $('cam-skip').textContent = thenRace ? 'RACE WITHOUT PHOTO' : 'CANCEL';
+  $('cam-note').textContent = 'Look at the camera and smile! The picture stays on this device.';
+  $('cam-snap').disabled = true; $('cam-count').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('cam-note').textContent = 'This browser cannot use the camera here. Open the game from its web link to take a photo.';
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } }, audio: false }).then((st) => {
+    camStream = st; const v = $('cam-video'); v.srcObject = st; v.play().catch(() => {});
+    $('cam-snap').disabled = false;
+    if ($('cam').hidden) stopCamera();
+  }).catch((err) => {
+    $('cam-note').textContent = 'The camera did not open (' + (err && err.name || 'blocked') + '). Allow the camera and try again, or race without a photo.';
+  });
+}
+function closeCamera(race) {
+  stopCamera(); $('cam').hidden = true;
+  if (race) startRace(); else { $('menu').hidden = false; buildMenu(); previewCar(); }
+}
+$('driver-btn').onclick = () => openCamera(false);
+$('driver-del').onclick = () => {
+  driverPhoto = null; makePhotoTex();
+  try { localStorage.removeItem('turbo-blocks-driver'); } catch (e) { /* no storage */ }
+  buildMenu(); previewCar();
+};
+$('cam-skip').onclick = () => closeCamera(camRace);
+$('cam-snap').onclick = () => {
+  if (snapping || !camStream) return;
+  snapping = true; ensureAudio();
+  let n = 3;
+  const tick = () => {
+    if (!camStream) return;
+    if (n > 0) { $('cam-count').textContent = n; beep(520, 0.15); n--; setTimeout(tick, 800); return; }
+    $('cam-count').textContent = '';
+    const v = $('cam-video'), w = v.videoWidth, h = v.videoHeight, sq = Math.min(w, h) * 0.8;
+    const c = document.createElement('canvas'); c.width = c.height = 192;
+    const ctx = c.getContext('2d');
+    ctx.translate(192, 0); ctx.scale(-1, 1);
+    ctx.drawImage(v, (w - sq) / 2, (h - sq) / 2 - sq * 0.05, sq, sq, 0, 0, 192, 192);
+    driverPhoto = c.toDataURL('image/jpeg', 0.85);
+    try { localStorage.setItem('turbo-blocks-driver', driverPhoto); } catch (e) { /* kept for this visit only */ }
+    makePhotoTex();
+    const fl = $('cam-flash'); fl.style.transition = 'none'; fl.style.opacity = 1; beep(1400, 0.08, 0.2);
+    requestAnimationFrame(() => { fl.style.transition = 'opacity 0.5s'; fl.style.opacity = 0; });
+    setTimeout(() => closeCamera(camRace), 700);
+  };
+  tick();
+};
 $('p-resume').onclick = () => togglePause();
 $('p-restart').onclick = () => { togglePause(); $('results').hidden = true; setupRace(); updateCamera(0, true); };
 $('p-menu').onclick = () => openMenu();
